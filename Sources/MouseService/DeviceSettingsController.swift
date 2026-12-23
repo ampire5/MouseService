@@ -39,6 +39,7 @@ struct SettingsDevice: Identifiable, Sendable {
     @ObservationIgnored var gestureTestChanged: (() -> Void)?
     @ObservationIgnored var connectedDevices: () -> [DeviceIdentity] = { [] }
     @ObservationIgnored var didSave: (() -> Void)?
+    @ObservationIgnored private var refreshPending = false
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var seenNonMouseModels: Set<String> = []
 
@@ -83,8 +84,19 @@ struct SettingsDevice: Identifiable, Sendable {
         accessibilityGranted = AXIsProcessTrusted()
     }
 
+    private func finishSaving() {
+        isSaving = false
+        if refreshPending {
+            refreshPending = false
+            Task { await refresh() }
+        }
+    }
+
     func refresh() async {
-        guard !isSaving else { return }
+        guard !isSaving else {
+            refreshPending = true
+            return
+        }
         ready = false
         generation += 1
         let request = generation
@@ -147,7 +159,7 @@ struct SettingsDevice: Identifiable, Sendable {
         isSaving = true
         generation += 1
         let request = generation
-        defer { isSaving = false }
+        defer { finishSaving() }
         do {
             if let app {
                 try await file.editApplication(app, field: field, value: value, device: device)
@@ -173,7 +185,7 @@ struct SettingsDevice: Identifiable, Sendable {
         transferError = nil
         transferMessage = nil
         defer {
-            isSaving = false
+            finishSaving()
             transferInProgress = nil
         }
         do {
@@ -196,7 +208,10 @@ struct SettingsDevice: Identifiable, Sendable {
         } catch { transferError = error.localizedDescription }
         isSaving = false
         transferInProgress = nil
-        if transferError == nil { await refresh() }
+        if transferError == nil || refreshPending {
+            refreshPending = false
+            await refresh()
+        }
     }
 
     func showExportPanel() {

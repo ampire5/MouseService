@@ -6,7 +6,7 @@ import PointerCore
 /// Only the IOKit boundary is replaced: rules, device bookkeeping and property writes run normally.
 @MainActor private final class HIDService: PointerDeviceService {
     let id: UInt64
-    let identity = DeviceIdentity(vendorID: 0x1234, productID: 0x5678, category: .mouse)
+    var identity = DeviceIdentity(vendorID: 0x1234, productID: 0x5678, category: .mouse)
     let accelerationKey = "HIDMouseAcceleration"
     var acceptsWrites = true
     var hidesUserCurve = false
@@ -208,7 +208,7 @@ private func writePointerConfig(to url: URL) throws {
     let mouse = HIDService(100)
     let pointer = PointerDevices(configURL: url, services: { [mouse] })
     pointer.start()
-    defer { pointer.restoreAll() }
+    defer { pointer.stop() }
     try #require(FileManager.default.fileExists(atPath: url.path))
     #expect((mouse.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 14745)
     try """
@@ -240,4 +240,87 @@ private func writePointerConfig(to url: URL) throws {
     await pointer.reloadFromDisk()
     #expect((mouse.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
     #expect(pointer.summary.hasPrefix("config.yaml:"))
+}
+
+@Test @MainActor func reconnectWithSameIDReappliesAndPreservesOriginalsAcrossEmptyScan() throws {
+    let first = HIDService(10)
+    var current = [first]
+    let pointer = try configuredPointer { current }
+    defer { pointer.stop() }
+    current = []
+    pointer.deviceListChanged()
+    #expect(pointer.connectedDevices.isEmpty)
+    #expect(pointer.scrollRules.isEmpty)
+
+    let second = HIDService(10)
+    second.properties = first.properties
+    second.properties["HIDMouseAcceleration"] = NSNumber(value: 65536)
+    current = [second]
+    pointer.deviceListChanged()
+    #expect((second.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
+    #expect(pointer.scrollRules.rule(for: 10)?.reverseVertical == true)
+    pointer.restoreAll()
+    #expect((second.properties["HIDPointerResolution"] as? NSNumber)?.intValue == 26214400)
+}
+
+@Test @MainActor func hotplugRefreshesIdentityAndReappliesAfterSystemReset() async throws {
+    let service = HIDService(10)
+    let complete = service.identity
+    service.identity = DeviceIdentity(vendorID: 0, productID: 0, category: .mouse)
+    let pointer = try configuredPointer { [service] }
+    defer { pointer.stop() }
+    service.identity = complete
+    pointer.deviceListChanged()
+    #expect(pointer.connectedDevices == [complete])
+    #expect(pointer.scrollRules.rule(for: 10)?.reverseVertical == true)
+    #expect((service.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
+    service.properties["HIDMouseAcceleration"] = NSNumber(value: 65536)
+    try await Task.sleep(for: .milliseconds(1250))
+    #expect((service.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
+}
+
+@Test @MainActor func firstMousePublishedAfterOneSecondUpdatesPickerAndAppliesRules() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writePointerConfig(to: url)
+    var current: [HIDService] = []
+    let pointer = PointerDevices(configURL: url, services: { current })
+    pointer.reload()
+    defer { pointer.stop() }
+    let name = "MouseServiceTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let model = DeviceSettingsController(file: DevicePreferencesFile(url: url),
+                                         preferences: ServiceSettings(defaults: defaults))
+    model.connectedDevices = { pointer.connectedDevices }
+    pointer.onSettingsChange = { Task { await model.refresh() } }
+    defer { pointer.onSettingsChange = nil }
+    pointer.deviceListChanged()
+    try await Task.sleep(for: .milliseconds(1250))
+    #expect(model.devices.isEmpty)
+    let mouse = HIDService(20)
+    current = [mouse]
+    for _ in 0..<80 {
+        if model.selection?.connected == true { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(model.selectedDevice == mouse.identity)
+    #expect(model.selection?.connected == true)
+    #expect(pointer.scrollRules.rule(for: 20)?.reverseVertical == true)
+    #expect((mouse.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
+}
+
+@Test @MainActor func reconnectWithoutEmptyScanWritesToNewHandleAndStopCancelsRetries() async throws {
+    let first = HIDService(10)
+    let replacement = HIDService(10)
+    var current = [first]
+    let pointer = try configuredPointer { current }
+    current = [replacement]
+    pointer.deviceListChanged()
+    #expect((replacement.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 16384)
+    pointer.stop()
+    let writes = replacement.writes
+    try await Task.sleep(for: .milliseconds(1250))
+    #expect(replacement.writes == writes)
+    #expect((replacement.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 65536)
 }

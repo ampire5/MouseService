@@ -47,6 +47,7 @@ enum PanelForce: Equatable {
 /// whatever a crashed predecessor or another program left diverted (core spec, "Service crashes").
 @MainActor final class LogiMouseDriver: MouseDriver {
     var onEvent: ((DriverEvent) -> Void)?
+    var onConnectionChange: (() -> Void)?
     var onBatteryChange: (() -> Void)?
     private(set) var device = DeviceInfo.absent
     private(set) var battery: BatteryStatus?
@@ -172,10 +173,11 @@ enum PanelForce: Equatable {
                 mouse.watch(Set(mouse.controls.filter(\.watchable).map(\.cid)))
                 mouse.divertThumbWheel(true)
                 mouse.releaseAll()
-                push()
             }
+            push()
             applyPanelForce()
             updateDevice()
+            onConnectionChange?()
             onBatteryChange?()
             refreshBattery()
         case .disconnected:
@@ -183,6 +185,7 @@ enum PanelForce: Equatable {
             battery = nil
             batteryRefreshPending = false
             updateDevice()
+            onConnectionChange?()
             onBatteryChange?()
         case let .highResolutionWheel(on):
             onEvent?(.wheel(highResolution: on, mode: mode(mouse.wheelMode), byButton: false))

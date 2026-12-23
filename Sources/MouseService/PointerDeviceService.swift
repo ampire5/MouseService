@@ -13,12 +13,32 @@ import PointerCore
 }
 
 @MainActor struct SystemPointerDeviceService: PointerDeviceService {
+    // Keep the snapshot's client alive for subsequent writes. An unscheduled, long-lived client
+    // can keep returning the services it knew about when it was created.
+    private let client: IOHIDEventSystemClient
     let service: IOHIDServiceClient
     let id: UInt64
     let identity: DeviceIdentity
     let accelerationKey: String
 
-    init?(_ service: IOHIDServiceClient) {
+    // The public simple client cannot read the pointer properties.
+    private typealias Create = @convention(c) (CFAllocator?) -> Unmanaged<IOHIDEventSystemClient>?
+    private static let create: Create? = {
+        guard let iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
+              let symbol = dlsym(iokit, "IOHIDEventSystemClientCreate") else { return nil }
+        return unsafeBitCast(symbol, to: Create.self)
+    }()
+
+    static func enumerate() -> [any PointerDeviceService]? {
+        guard let client = create?(kCFAllocatorDefault)?.takeRetainedValue(),
+              let list = IOHIDEventSystemClientCopyServices(client) as? [AnyObject] else { return nil }
+        return list.compactMap {
+            SystemPointerDeviceService(unsafeDowncast($0, to: IOHIDServiceClient.self), client: client)
+        }
+    }
+
+    private init?(_ service: IOHIDServiceClient, client: IOHIDEventSystemClient) {
+        self.client = client
         guard let id = (IOHIDServiceClientGetRegistryID(service) as? NSNumber)?.uint64Value else { return nil }
         func property(_ key: String) -> CFTypeRef? { IOHIDServiceClientCopyProperty(service, key as CFString) }
         let pointerType = property("HIDPointerAccelerationType") as? String

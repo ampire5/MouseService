@@ -191,6 +191,8 @@ import SettingsKit
 
     private func startService() {
         let driver = LogiMouseDriver(hapticStrength: settings.hapticStrength, panelForce: settings.panelForce)
+        // A wireless receiver can stay in the registry while the mouse reconnects.
+        driver.onConnectionChange = { [weak self] in self?.pointer.deviceListChanged() }
         driver.onBatteryChange = { [weak self] in self?.updateMouseStatus() }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let service = Service(driver: driver, version: version, globalMode: settings.wheelMode, d100h: d100h)
@@ -478,6 +480,7 @@ import SettingsKit
     }
 
     @objc private func openSettings() {
+        pointer.rescan()
         let window = settingsWindow ?? deviceSettings.makeSettingsWindow()
         settingsWindow = window
         window.show(page: nil)

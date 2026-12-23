@@ -46,11 +46,11 @@ final class ScrollRules: Sendable {
     private struct Device {
         let id: UInt64
         var service: any PointerDeviceService
-        let identity: DeviceIdentity
+        var identity: DeviceIdentity
         /// The property the acceleration goes to (`HIDPointerAccelerationType`).
-        let accelerationKey: String
+        var accelerationKey: String
         /// The values before MouseService wrote any (nil: the device did not report one, nothing to give back).
-        let original: (resolution: CFTypeRef?, acceleration: CFTypeRef?, linear: CFTypeRef?, curve: NSArray)
+        var original: (resolution: CFTypeRef?, acceleration: CFTypeRef?, linear: CFTypeRef?, curve: NSArray)
         /// What MouseService last wrote; nil: nothing, the device has its own values.
         var applied: PointerSettings?
         /// A failed write must be retried even when the requested settings have not changed.
@@ -61,8 +61,8 @@ final class ScrollRules: Sendable {
     private let services: () -> [any PointerDeviceService]?
     private let rulesURL: URL
     private var devices: [UInt64: Device] = [:]
-    /// Keep originals through the immediate and delayed wake scans, even if HID briefly lists no services.
-    private var wakingDevices: [UInt64: Device] = [:]
+    /// Preserve original properties across gaps in HID enumeration until the last settling scan.
+    private var detached: [UInt64: Device] = [:]
     private var rules = DeviceRules.empty
     /// What is wrong with config.yaml; the rules read before stay in force.
     private var rulesError: String?
@@ -73,8 +73,8 @@ final class ScrollRules: Sendable {
     private var fileSource: DispatchSourceFileSystemObject?
     private var notifyPort: IONotificationPortRef?
     private var iterators: [io_iterator_t] = []
-    private var rescanLater: DispatchWorkItem?
-    private var forceRescanLater = false
+    private var settling: Task<Void, Never>?
+    private var pendingChange: DispatchWorkItem?
 
     init(configURL: URL = PointerDevices.configURL, services: (() -> [any PointerDeviceService]?)? = nil) {
         rulesURL = configURL
@@ -82,20 +82,7 @@ final class ScrollRules: Sendable {
             self.services = services
             return
         }
-        let client: IOHIDEventSystemClient?
-        // The public simple client cannot read the pointer properties; the full one can (checked 2026-10-27).
-        typealias Create = @convention(c) (CFAllocator?) -> Unmanaged<IOHIDEventSystemClient>?
-        if let iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
-           let create = dlsym(iokit, "IOHIDEventSystemClientCreate") {
-            client = unsafeBitCast(create, to: Create.self)(kCFAllocatorDefault)?.takeRetainedValue()
-        } else {
-            client = nil
-        }
-        if client == nil { Self.log.error("IOHIDEventSystemClientCreate not found: pointer settings off") }
-        self.services = {
-            guard let client, let list = IOHIDEventSystemClientCopyServices(client) as? [AnyObject] else { return nil }
-            return list.compactMap { SystemPointerDeviceService(unsafeDowncast($0, to: IOHIDServiceClient.self)) }
-        }
+        self.services = SystemPointerDeviceService.enumerate
     }
 
     func start() {
@@ -120,15 +107,16 @@ final class ScrollRules: Sendable {
 
     func systemDidWake() {
         Self.log.notice("System woke: refreshing pointer services and settings")
-        for (id, device) in devices where wakingDevices[id] == nil { wakingDevices[id] = device }
-        deviceListChanged(force: true)
+        deviceListChanged()
     }
 
     func stop() {
         loadGeneration += 1
-        rescanLater?.cancel()
-        rescanLater = nil
-        forceRescanLater = false
+        pendingChange?.cancel()
+        pendingChange = nil
+        settling?.cancel()
+        settling = nil
+        detached.removeAll()
         let center = NSWorkspace.shared.notificationCenter
         if let wakeObserver { center.removeObserver(wakeObserver) }
         if let appObserver { center.removeObserver(appObserver) }
@@ -280,8 +268,7 @@ final class ScrollRules: Sendable {
 
     // MARK: Devices
 
-    /// Watch the services that send scroll events. A physical IOHIDDevice can appear before its event service,
-    /// especially at login. The event system can take another moment to list it, so scan now and after a second.
+    /// Physical devices and their event services can appear and disappear at different times.
     private func watchDevices() {
         guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
         notifyPort = port
@@ -290,48 +277,69 @@ final class ScrollRules: Sendable {
         let callback: IOServiceMatchingCallback = { info, iterator in
             while case let object = IOIteratorNext(iterator), object != 0 { IOObjectRelease(object) }
             let devices = Unmanaged<PointerDevices>.fromOpaque(info!).takeUnretainedValue()
-            MainActor.assumeIsolated { devices.deviceListChanged() }
+            MainActor.assumeIsolated { devices.scheduleDeviceChange() }
         }
-        for type in [kIOFirstMatchNotification, kIOTerminatedNotification] {
-            var iterator: io_iterator_t = 0
-            let result = IOServiceAddMatchingNotification(port, type, IOServiceMatching("IOHIDEventService"),
-                                                          callback, me, &iterator)
-            guard result == KERN_SUCCESS else {
-                Self.log.error("Could not watch HID event services: \(result)")
-                continue
+        for name in ["IOHIDDevice", "IOHIDEventService"] {
+            for type in [kIOFirstMatchNotification, kIOTerminatedNotification] {
+                var iterator: io_iterator_t = 0
+                let result = IOServiceAddMatchingNotification(port, type, IOServiceMatching(name),
+                                                              callback, me, &iterator)
+                guard result == KERN_SUCCESS else {
+                    Self.log.error("Could not watch \(name): \(result)")
+                    continue
+                }
+                while case let object = IOIteratorNext(iterator), object != 0 { IOObjectRelease(object) }
+                iterators.append(iterator)
             }
-            while case let object = IOIteratorNext(iterator), object != 0 { IOObjectRelease(object) }   // arms it
-            iterators.append(iterator)
         }
     }
 
-    func deviceListChanged(force: Bool = false) {
-        rescan(force: force)
-        // Hotplug notifications during wake may reschedule the scan, but must not lose the forced reapply.
-        forceRescanLater = forceRescanLater || force
-        rescanLater?.cancel()
-        let later = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            let force = forceRescanLater
-            forceRescanLater = false
-            rescanLater = nil
-            rescan(force: force)
-            wakingDevices.removeAll()
+    // A single physical connection can publish several collections and event services together.
+    private func scheduleDeviceChange() {
+        guard pendingChange == nil else { return }
+        let change = DispatchWorkItem { [weak self] in
+            self?.pendingChange = nil
+            self?.deviceListChanged()
         }
-        rescanLater = later
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: later)
+        pendingChange = change
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: change)
+    }
+
+    func deviceListChanged() {
+        settling?.cancel()
+        // HID can publish late or reset properties after accepting a write, even with the same ID.
+        settling = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(1))
+                self?.rescan(force: true)
+                try await Task.sleep(for: .seconds(3))
+                self?.rescan(force: true)
+                self?.detached.removeAll()
+                self?.settling = nil
+            } catch { return }
+        }
+        rescan(force: true)
     }
 
     func rescan(force: Bool = false) {
-        defer { onSettingsChange?() }
-        guard let list = services() else { return }
+        guard let list = services() else {
+            Self.log.error("Could not enumerate HID services, keeping the last device list")
+            return
+        }
+        let previous = connectedDevices
         var seen = Set<UInt64>()
         for service in list {
             let id = service.id
             seen.insert(id)
-            if var device = devices[id] ?? wakingDevices[id] {
+            if var device = devices[id] ?? detached.removeValue(forKey: id) {
                 // A resumed service may have the same registry ID but a new client handle. Keep the original
                 // properties: reading them again here could capture our own previously applied settings.
+                if device.accelerationKey != service.accelerationKey {
+                    device.accelerationKey = service.accelerationKey
+                    device.original.acceleration = service.property(service.accelerationKey)
+                    device.needsApply = true
+                }
+                device.identity = service.identity
                 device.service = service
                 devices[id] = device
                 continue
@@ -345,8 +353,12 @@ final class ScrollRules: Sendable {
                                  applied: nil)
             Self.log.info("Device \(identity.productName ?? "?", privacy: .public) \(String(format: "%04x:%04x", identity.vendorID, identity.productID), privacy: .public) \(identity.category.rawValue, privacy: .public)")
         }
-        for id in devices.keys where !seen.contains(id) { devices[id] = nil }
+        for id in devices.keys where !seen.contains(id) {
+            if settling != nil { detached[id] = devices[id] }
+            devices[id] = nil
+        }
         reapply(force: force)
+        if previous != connectedDevices { onSettingsChange?() }
     }
 
     /// Every device's pointer settings and the scroll snapshot from the rules and the frontmost app.
