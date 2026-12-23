@@ -59,6 +59,21 @@ import SettingsKit
         return controller
     }()
 
+    private var playbackPlugin: Process?
+
+    private func startPlaybackPlugin() {
+        guard let path = UserDefaults.standard.string(forKey: "playbackPluginBundle"),
+              let executable = Bundle(path: path)?.executableURL else { return }
+        let process = Process()
+        process.executableURL = executable
+        do {
+            try process.run()
+            playbackPlugin = process
+        } catch {
+            NSLog("Could not start playback plugin: %@", error.localizedDescription)
+        }
+    }
+
     private var gesturesOn: Bool { settings.gesturesEnabled }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -89,6 +104,7 @@ import SettingsKit
         pointer.start()
         updateTap()
         startService()
+        startPlaybackPlugin()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
                      NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
@@ -111,6 +127,7 @@ import SettingsKit
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if playbackPlugin?.isRunning == true { playbackPlugin?.terminate() }
         d100hUnlockTask?.cancel()
         for observer in d100hWorkspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         DistributedNotificationCenter.default().removeObserver(self)
