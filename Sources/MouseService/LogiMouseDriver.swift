@@ -47,6 +47,9 @@ enum PanelForce: Equatable {
 /// whatever a crashed predecessor or another program left diverted (core spec, "Service crashes").
 @MainActor final class LogiMouseDriver: MouseDriver {
     var onEvent: ((DriverEvent) -> Void)?
+    var preview = false {
+        didSet { if preview != oldValue { push() } }
+    }
     var onConnectionChange: (() -> Void)?
     var onBatteryChange: (() -> Void)?
     private(set) var device = DeviceInfo.absent
@@ -145,7 +148,12 @@ enum PanelForce: Equatable {
     /// The whole state to the package, which writes only what differs from the mouse.
     private func push() {
         mouse.divert(Set(state.divert.map(CID.init(rawValue:))))
-        mouse.watch(Set(state.watch.map(CID.init(rawValue:))))
+        var watches = Set(state.watch.map(CID.init(rawValue:)))
+        if preview {
+            watches.formUnion([.back, .forward, .middle, .gesture, .smartShift, .hapticPanel])
+            watches.subtract(state.divert.map(CID.init(rawValue:)))
+        }
+        mouse.watch(watches)
         mouse.divertThumbWheel(state.thumbWheel)
         mouse.wantHighResolutionWheel(state.highResolution)
         mouse.wantWheelMode(state.mode.flatMap { LogiHIDPP.WheelMode(rawValue: $0.rawValue) })
@@ -154,10 +162,14 @@ enum PanelForce: Equatable {
     private func handle(_ event: MouseEvent) {
         switch event {
         case let .pressed(cid, _):
+            if preview, let part = DiagramInput.masterPart(cid) {
+                DiagramInput.shared.receive(DiagramHit(part: part), device: .master)
+            }
             onEvent?(.button(cid: cid.rawValue, pressed: true))
         case let .released(cid, _):
             onEvent?(.button(cid: cid.rawValue, pressed: false))
         case let .thumbWheel(delta, touching, phase, _):
+            if preview && delta != 0 { DiagramInput.shared.receive(DiagramHit(part: .thumb), device: .master) }
             let p: ThumbPhase = switch phase {
             case .began: .began
             case .changed: .changed
@@ -190,6 +202,7 @@ enum PanelForce: Equatable {
         case let .highResolutionWheel(on):
             onEvent?(.wheel(highResolution: on, mode: mode(mouse.wheelMode), byButton: false))
         case let .wheelMode(m, byButton):
+            if preview && byButton { DiagramInput.shared.receive(DiagramHit(part: .shift), device: .master) }
             onEvent?(.wheel(highResolution: mouse.isHighResolution, mode: mode(m), byButton: byButton))
         }
         reportWatching()

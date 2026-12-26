@@ -33,7 +33,7 @@ struct SettingsDevice: Identifiable, Sendable {
     private(set) var transferInProgress: String?
     private(set) var accessibilityGranted = AXIsProcessTrusted()
     @ObservationIgnored private let file: DevicePreferencesFile
-    @ObservationIgnored private let preferences: ServiceSettings
+    @ObservationIgnored let preferences: ServiceSettings
     @ObservationIgnored let gestureDiagnostics: GestureDiagnostics
     @ObservationIgnored var gestureServiceStatus: (pid_t?) -> GestureServiceStatus? = { _ in nil }
     @ObservationIgnored var gestureTestChanged: (() -> Void)?

@@ -15,6 +15,15 @@ final class SideButtonTap: @unchecked Sendable {
     private let diagnostics: GestureDiagnostics
     private let swipeLifecycle: @Sendable (SwipePhase, Double, pid_t?) -> Void
     private let input = Input()
+    private let trackball: TBInput?
+    func configureTrackball(id: UInt64?, profile: TBProfile?, app: String?, sourceName: String?) {
+        guard let runLoop, let trackball else { return }
+        CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) {
+            trackball.sourceName = sourceName
+            trackball.configure(id: id, profile: profile, app: app)
+        }
+        CFRunLoopWakeUp(runLoop)
+    }
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
     private var pointerFrozen = false
@@ -25,6 +34,10 @@ final class SideButtonTap: @unchecked Sendable {
         | CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
         | CGEventMask(1 << CGEventType.otherMouseDragged.rawValue)
         | CGEventMask(1 << CGEventType.mouseMoved.rawValue)
+
+    private static let tbMask = [CGEventType.scrollWheel, .leftMouseDown, .leftMouseUp, .leftMouseDragged,
+                                 .rightMouseDown, .rightMouseUp, .rightMouseDragged]
+        .reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
 
     struct Preferences: Sendable {
         var pageSwipes = true
@@ -101,12 +114,15 @@ final class SideButtonTap: @unchecked Sendable {
     }
 
     init(synth: TouchSynth, clickTargets: OSAllocatedUnfairLock<ClickTargets>, preferences: Preferences,
-         diagnostics: GestureDiagnostics, swipeLifecycle: @escaping @Sendable (SwipePhase, Double, pid_t?) -> Void) {
+         diagnostics: GestureDiagnostics, tbStatus: TBStatus? = nil, swipeLifecycle: @escaping @Sendable (SwipePhase, Double, pid_t?) -> Void) {
+        self.trackball = tbStatus.map { TBInput(status: $0) }
         self.synth = synth
         self.clickTargets = clickTargets
         self.preferences = OSAllocatedUnfairLock(initialState: preferences)
         self.diagnostics = diagnostics
         self.swipeLifecycle = swipeLifecycle
+        trackball?.frontmost = { clickTargets.withLock { $0.frontmost } }
+        trackball?.output = { [weak self] in self?.apply($0) }
     }
 
     func updatePreferences(_ preferences: Preferences) {
@@ -118,8 +134,8 @@ final class SideButtonTap: @unchecked Sendable {
         let ready = DispatchSemaphore(value: 0)
         let thread = Thread { [self] in
             let me = Unmanaged.passUnretained(self).toOpaque()
-            guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                              eventsOfInterest: Self.eventMask, callback: { proxy, type, event, info in
+            guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
+                                              eventsOfInterest: Self.eventMask | Self.tbMask, callback: { proxy, type, event, info in
                 let tap = Unmanaged<SideButtonTap>.fromOpaque(info!).takeUnretainedValue()
                 return tap.handle(type, event, proxy: proxy)
             }, userInfo: me) else {
@@ -146,6 +162,7 @@ final class SideButtonTap: @unchecked Sendable {
         let done = DispatchSemaphore(value: 0)
         CFRunLoopPerformBlock(runLoop, CFRunLoopMode.commonModes.rawValue) { [self] in
             CGEvent.tapEnable(tap: tap, enable: false)
+            trackball?.stop()
             apply(input.cancel())
             CFRunLoopStop(runLoop)
             done.signal()
@@ -162,10 +179,12 @@ final class SideButtonTap: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             // The system switched the tap off (it was too slow once): a swipe must not stay half done.
             Self.log.notice("Tap disabled by the system (\(type.rawValue)); enabled again")
+            trackball?.cancel()
             apply(input.cancel())
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        if let trackball, trackball.consume(type, event) { return nil }
         defer {
             if type == .otherMouseDown, diagnostics.isRunning, let button = Self.button(for: event) {
                 diagnostics.press(button, clientPID: clientTarget(for: event))

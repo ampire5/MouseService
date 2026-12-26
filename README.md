@@ -65,7 +65,62 @@ brew upgrade --cask mouseservice
 open /Applications/MouseService.app  # restart the agent with the upgraded app
 ```
 
+### Device layouts
+
+Select a control on the Kensington TB900 outline to edit its press and hold actions or wheel mode
+in the current profile. Hover to see its assignment. In Combinations, select both a button and a wheel.
+On the MX Master 4 page, the outline edits the existing side-button gestures, SmartShift mode and
+haptic settings. The Ulanzi D100H page identifies the controls owned by a connected app.
+For any selected mouse, expand Pointer and wheel layout in Pointer & Scrolling to open its tracking
+or scrolling settings for the selected application.
+
+### Kensington Expert Mouse Pro TB900 EQ
+
+Connect a single 2.4 GHz receiver (047d:823c) with the factory button assignments. In **Settings → Kensington
+TB900**, turn on **Enable TB900 controls**. The feature starts off so existing mappings stay in effect during
+an upgrade. Allow Accessibility and, if requested by macOS, Input Monitoring. Bluetooth and wired identities
+have not been verified. No hardware DPI, polling rate or firmware commands are sent.
+
+- **Ball** keeps the standard pointer rules until Trackball Adaptive is enabled. The sensitivity control expands
+  travel near 1× and adjusts the software resolution around 400 at 1×. Fine control and maximum gain set the ends of the
+  acceleration curve. Precision start uses a cubic curve to flatten slow movement while
+  retaining the same high-speed tangent. Each stepper adjusts the shown value by 0.01.
+  Hold the upper right button and roll the ball for Spaces, Mission Control or App Exposé.
+  A short press goes back. Upper left remains middle click.
+- **Gesture sensitivity** starts at 1× and ramps to the selected gain (4× by default) over the next
+  two threshold lengths. The threshold sets the distance to start a swipe. The axis stays locked until
+  release, including across a change of active application. **Presets** stores named copies of ball, gesture, button and wheel controls.
+  The initial base profile is saved as Starting settings. Built-in defaults use Smooth glide. System acceleration uses Pointer & Scrolling. Loading a preset affects only the selected application or base profile.
+- **Buttons** assigns presses and holds to eight controls. Keep a primary click available. A long-press binding
+  delays an ordinary press until release and replaces native dragging. Record two shortcuts per profile in
+  the shortcut fields. Escape cancels recording and Delete clears it.
+- **Wheels** edits the ring, modified ring (zoom by default), left roller and right roller separately.
+  Positive and negative follow the delivered scroll direction after the Pointer & Scrolling rules.
+  Higher pulses per step values slow the control. Native keeps system acceleration. Discrete and Precision
+  count delivered events by direction, one per measured HID unit on this receiver. Precision outputs one line.
+  Pixel and Smooth generate pixel scrolls. Actions assigns a separate action to each direction.
+- **Profile → Add App** starts with live inheritance from All applications. Each press, hold,
+  wheel, wheel combination, ball curve and gesture group can be pinned or relinked separately.
+  Older standalone app profiles start pinned. Record a key or chord directly next to any action.
+  **Combinations** pairs a held button with the ring or either roller. Once the wheel is used,
+  releasing the button suppresses both click and hold actions. Adding a combination to a native
+  mouse button replaces dragging with a click on release.
+- Application profiles in settings can supply named commands alongside keystrokes. The service
+  sends discrete commands to the foreground process through its pointing port. Motion commands
+  identify the device so the app can capture movement directly. The service stores no list of
+  applications or application commands. Include the TB900 settings when backing up profiles.
+- Move the ball steadily for a second to check the last measured report rate. A low reading can also indicate
+  intermittent movement. Use the physical Hz selector to change it.
+
+See [TB900 measurements and probe](docs/tb900.md). The app filters shortcut events by the receiver's
+auxiliary sender. Custom media bindings use temporary F15–F17 mappings on that service, preserving unrelated
+mappings. A conflict leaves the media keys in their native mode. Quit normally to restore those settings.
+If the service exits unexpectedly, reconnect the receiver to clear temporary HID mappings.
+
 ### Settings
+
+While Settings is open, find it in the Dock, the Window menu or **Show Settings Here** in the status menu.
+Closing the window returns MouseService to menu-bar-only operation.
 
 Open **Settings… → Pointer & Scrolling** from the MouseService menu. Choose a mouse to adjust its pointer profile,
 speed, scroll reversal and the modifier keys that suppress scrolling. Settings are saved automatically. Trackpad rules
@@ -82,7 +137,7 @@ Settings adds this field when you edit a connected mouse.
 Speed adjusts sensitivity in all four profiles. The Windows and libinput profiles use the macOS HID velocity
 estimator, so their feel depends on mouse DPI and report rate.
 
-**Buttons & Wheel** lets you control page swipes on click and system gestures on drag separately. Choose Back or
+**MX Master 4** lets you control page swipes on click and system gestures on drag separately. Choose Back or
 Forward as the gesture button and adjust the travel threshold. **Gesture Test** shows captured button events and
 whether MouseService posted a gesture. Accessibility permission is required for gestures and scroll rules.
 

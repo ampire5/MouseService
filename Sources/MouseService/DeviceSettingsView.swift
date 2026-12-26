@@ -43,8 +43,19 @@ extension DeviceSettingsController {
                     }
                 },
             ]),
-        ]), SettingsPage("mouse", "Buttons & Wheel", symbol: "hand.point.up.left", sections:
+        ]), SettingsPage("tb900", "Kensington TB900", symbol: "circle.circle", sections: [
+            SettingsSection("Expert Mouse Pro TB900 EQ", rows: [
+                .custom("Trackball controls", searchTexts: {
+                    ["Kensington", "TB900", "trackball", "ring", "roller", "gesture", "rate", "Loupe", "FrameScrub"]
+                }) { TBSettingsView(store: self.preferences) },
+            ]),
+        ]), SettingsPage("mouse", "MX Master 4", symbol: "hand.point.up.left", sections:
             [
+                SettingsSection("Device layout", rows: [
+                    .custom("MX Master 4 layout", searchTexts: { ["buttons", "wheel", "haptics", "SmartShift"] }) {
+                        MasterDiagram()
+                    }
+                ]),
                 ServiceSettings.sideButtonSection,
                 SettingsSection("Gesture Test", rows: [
                     .custom("Check side-button gestures", searchTexts: { ["test", "diagnostics", "gestures"] }) {
@@ -59,7 +70,11 @@ extension DeviceSettingsController {
                     },
                 ]),
             ] + ServiceSettings.wheelAndHapticSections
-        ), SettingsPage("transfer", "Import & Export", symbol: "arrow.up.arrow.down", sections: [
+        ), SettingsPage("d100h", "Ulanzi D100H", symbol: "dial.medium", sections: [
+            SettingsSection("Device layout", rows: [
+                .custom("Dial controls", searchTexts: { ["dial", "buttons", "Ulanzi"] }) { DialDiagram() }
+            ])
+        ]), SettingsPage("transfer", "Import & Export", symbol: "arrow.up.arrow.down", sections: [
             SettingsSection("Back Up or Move Settings", rows: [
                 .custom("Import and export settings", searchTexts: { ["backup", "export", "import", "restore", "json"] }) {
                     TransferControls(controller: self)
@@ -108,6 +123,9 @@ private struct DeviceChooser: View {
                     Spacer(minLength: 0)
                 }
                 .help("Device ID \(SettingsDevice.modelKey(device.identity))")
+                DisclosureGroup("Pointer and wheel layout") {
+                    MouseOverview(controller: controller)
+                }
                 Text("Changes save automatically.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -571,6 +589,27 @@ private struct TransferControls: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(button, action: action)
+        }
+    }
+}
+
+private struct MouseOverview: View {
+    let controller: DeviceSettingsController
+    @State private var edit: DiagramPart?
+    var body: some View {
+        HStack(spacing: 16) {
+            DeviceDiagram(kind: .mouse, selected: Set([edit].compactMap { $0 })) { edit = $0 }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Select the body for tracking or the wheel for scrolling.").foregroundStyle(.secondary)
+                Button("Pointer…") { edit = .pointer }
+                Button("Scrolling…") { edit = .scroll }
+            }
+        }
+        .popover(isPresented: Binding(get: { edit != nil }, set: { if !$0 { edit = nil } })) {
+            ScrollView {
+                if edit == .pointer { PointerControls(controller: controller) }
+                else { ScrollControls(controller: controller) }
+            }.frame(width: 430, height: 360)
         }
     }
 }

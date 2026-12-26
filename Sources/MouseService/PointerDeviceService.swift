@@ -23,14 +23,18 @@ import PointerCore
 
     // The public simple client cannot read the pointer properties.
     private typealias Create = @convention(c) (CFAllocator?) -> Unmanaged<IOHIDEventSystemClient>?
-    private static let create: Create? = {
+    nonisolated private static let create: Create? = {
         guard let iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
               let symbol = dlsym(iokit, "IOHIDEventSystemClientCreate") else { return nil }
         return unsafeBitCast(symbol, to: Create.self)
     }()
 
+    nonisolated static func makeEventClient() -> IOHIDEventSystemClient? {
+        create?(kCFAllocatorDefault)?.takeRetainedValue()
+    }
+
     static func enumerate() -> [any PointerDeviceService]? {
-        guard let client = create?(kCFAllocatorDefault)?.takeRetainedValue(),
+        guard let client = makeEventClient(),
               let list = IOHIDEventSystemClientCopyServices(client) as? [AnyObject] else { return nil }
         return list.compactMap {
             SystemPointerDeviceService(unsafeDowncast($0, to: IOHIDServiceClient.self), client: client)

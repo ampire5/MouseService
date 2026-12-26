@@ -1,7 +1,7 @@
 import Foundation
 import PointerCore
 
-/// An IOHID user curve: a quadratic up to the knee, then its tangent line.
+/// An IOHID user curve: a polynomial up to the knee, then its tangent line.
 /// IOHID normalizes the speed by pointer resolution, so sensitivity remains adjustable for every curve.
 struct PointerAccelerationCurve {
     static let property = "UserPointerAccelCurvesKey"
@@ -10,8 +10,17 @@ struct PointerAccelerationCurve {
     let lowSpeedGain: Double
     let highSpeedGain: Double
     let knee: Double
+    let precisionStart: Bool
+
+    init(trackball: TBProfile) {
+        precisionStart = trackball.precisionStart == true
+        lowSpeedGain = trackball.fine
+        highSpeedGain = trackball.maximum
+        knee = trackball.knee
+    }
 
     init?(_ profile: PointerProfile?) {
+        precisionStart = false
         switch profile {
         case .linear:
             (lowSpeedGain, highSpeedGain, knee) = (1, 1, 1)
@@ -26,7 +35,20 @@ struct PointerAccelerationCurve {
 
     var hidValue: NSArray {
         func fixed(_ value: Double) -> Int { Int((value * 65536).rounded()) }
-        // IOHID squares the parabolic coefficient, and uses the derivative at the knee above it.
+        // IOHID raises each coefficient times speed to the corresponding power.
+        // Matching the tangent slope and intercept of the ordinary curve requires
+        // a cubic knee at 3/4 of the quadratic knee. No extra input buffering.
+        if precisionStart {
+            let transition = 0.75 * knee
+            let cubic = cbrt((highSpeedGain - lowSpeedGain) / (3 * transition * transition))
+            return [[
+                "HIDAccelIndex": fixed(Self.index),
+                "HIDAccelGainLinear": fixed(lowSpeedGain),
+                "HIDAccelGainParabolic": 0,
+                "HIDAccelGainCubic": fixed(cubic),
+                "HIDAccelTangentSpeedLinear": fixed(transition),
+            ]] as NSArray
+        }
         let parabolic = ((highSpeedGain - lowSpeedGain) / (2 * knee)).squareRoot()
         return [[
             "HIDAccelIndex": fixed(Self.index),

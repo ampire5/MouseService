@@ -324,3 +324,22 @@ private func writePointerConfig(to url: URL) throws {
     #expect(replacement.writes == writes)
     #expect((replacement.properties["HIDMouseAcceleration"] as? NSNumber)?.intValue == 65536)
 }
+
+@Test @MainActor func trackballTuningOnlyTouchesReceiverAndRestoresOnDisable() {
+    let trackball = HIDService(1), other = HIDService(2)
+    trackball.identity = DeviceIdentity(vendorID: 0x047d, productID: 0x823c, category: .mouse)
+    let pointer = PointerDevices(services: { [trackball, other] })
+    pointer.rescan()
+    let baseline = (trackball.properties["HIDPointerResolution"] as? NSNumber)?.intValue
+    let otherWrites = other.writes
+    pointer.trackball.enabled = true
+    pointer.trackball.base.adaptive = true
+    pointer.trackball.base.sensitivity = 2
+    pointer.rescan()
+    #expect((trackball.properties["HIDPointerResolution"] as? NSNumber)?.intValue == 200 * 65536)
+    #expect(other.writes == otherWrites)
+    pointer.trackball.enabled = false
+    pointer.refreshTrackball()
+    #expect((trackball.properties["HIDPointerResolution"] as? NSNumber)?.intValue == baseline)
+    #expect(other.writes == otherWrites)
+}

@@ -17,7 +17,12 @@ import SettingsKit
     static let dragThresholdKey = "side-button-drag-threshold"
 
     private let storage: UserDefaults
-    init(defaults: UserDefaults = .standard) { storage = defaults }
+    let tbStatus = TBStatus()
+    private(set) var trackball: TBSettings
+    init(defaults: UserDefaults = .standard) {
+        storage = defaults
+        trackball = TBSettings.decode(defaults.string(forKey: TBSettings.key)) ?? TBSettings()
+    }
 
     var gesturesEnabled: Bool {
         sideButtons.pageSwipes || sideButtons.dragButton != nil
@@ -51,6 +56,7 @@ import SettingsKit
                 storage.removeObject(forKey: key)
             }
         }
+        if let tb = TBSettings.decode(values[TBSettings.key]) { trackball = tb }
         for (key, value) in values { storage.set(value, forKey: key) }
         NotificationCenter.default.post(name: .settingsStoreDidChange, object: self,
                                        userInfo: ["keys": Array(values.keys) + [Self.pageSwipesKey, Self.dragKey]])
@@ -58,6 +64,7 @@ import SettingsKit
     }
 
     var onChange: (() -> Void)?
+    var onTrackballChange: (() -> Void)?
     private let defaults = SettingsTransfer.preferenceDefaults
 
     /// nil: keep the mouse's own strength.
@@ -86,6 +93,7 @@ import SettingsKit
     }
 
     func setValue(_ value: String, forKey key: String) throws {
+        if key == TBSettings.key, let tb = TBSettings.decode(value) { trackball = tb }
         storage.set(value.lowercased() == "keep" ? "keep" : value, forKey: key)
         var keys = [key]
         if key == Self.gesturesKey {
@@ -93,10 +101,11 @@ import SettingsKit
             keys += [Self.pageSwipesKey, Self.dragKey]
         }
         NotificationCenter.default.post(name: .settingsStoreDidChange, object: self, userInfo: ["keys": keys])
-        onChange?()
+        if key == TBSettings.key { onTrackballChange?() } else { onChange?() }
     }
 
     func removeValues(forKeys keys: [String]) throws {
+        if keys.contains(TBSettings.key) { trackball = TBSettings() }
         for key in keys { storage.removeObject(forKey: key) }
         NotificationCenter.default.post(name: .settingsStoreDidChange, object: self, userInfo: ["keys": keys])
         onChange?()

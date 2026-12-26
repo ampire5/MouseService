@@ -101,6 +101,19 @@ import SettingsKit
             guard let self, self.settingsWindow?.window?.isVisible == true else { return }
             Task { await self.deviceSettings.refresh() }
         }
+        DiagramInput.shared.changed = { [weak self] device in
+            self?.driver?.preview = device == .master
+            self?.updateTap()
+        }
+        pointer.updateTrackball = { [weak self] id, profile, app in
+            if self?.driver?.preview == true {
+                let ids = self?.driver?.device.present == true ? self?.pointer.masterSenderIDs ?? [] : []
+                DiagramInput.scope.withLock { $0.masterIDs = ids }
+            }
+            let product = self?.pointer.connectedDevices.first(where: \.isTB900)?.productName
+            self?.tap?.configureTrackball(id: id, profile: profile, app: app, sourceName: product)
+        }
+        settings.onTrackballChange = { [weak self] in self?.updateTap() }
         pointer.start()
         updateTap()
         startService()
@@ -286,11 +299,12 @@ import SettingsKit
     }
 
     private func updateTap() {
-        let wanted = (gesturesOn || gestureDiagnostics.isRunning) && synth != nil && AXIsProcessTrusted()
+        pointer.trackball = settings.trackball
+        let wanted = (driver?.preview == true || gesturesOn || gestureDiagnostics.isRunning || settings.trackball.enabled) && synth != nil && AXIsProcessTrusted()
         let preferences = settings.sideButtons
         if wanted, tap == nil, let synth {
             let tap = SideButtonTap(synth: synth, clickTargets: clickTargets, preferences: preferences,
-                                    diagnostics: gestureDiagnostics) { [weak self] phase, time, pid in
+                                    diagnostics: gestureDiagnostics, tbStatus: settings.tbStatus) { [weak self] phase, time, pid in
                 DispatchQueue.main.async {
                     _ = self?.service?.swipe(phase, time: time, targetPID: pid)
                 }
@@ -302,6 +316,10 @@ import SettingsKit
             tap.stop()
             self.tap = nil
         }
+        if settings.trackball.enabled && tap == nil {
+            settings.tbStatus.message = "Input unavailable. Check Accessibility and gesture support."
+        }
+        pointer.refreshTrackball()
         // The scroll rules need only the permission; gestures off leaves them on.
         if scrollTap == nil, AXIsProcessTrusted(), let scroll = ScrollTap(rules: pointer.scrollRules), scroll.start() {
             scrollTap = scroll
@@ -327,7 +345,8 @@ import SettingsKit
     func menuNeedsUpdate(_ menu: NSMenu) {
         refreshD100HDaemon()
         menu.removeAllItems()
-        let settingsItem = item("Settings…", #selector(openSettings))
+        let visible = settingsWindow?.window?.isVisible == true
+        let settingsItem = item(visible ? "Show Settings Here" : "Settings…", #selector(openSettings))
         settingsItem.keyEquivalent = ","
         menu.addItem(settingsItem)
         menu.addItem(.separator())
@@ -337,6 +356,11 @@ import SettingsKit
         mouseStatusItem = mouseStatus
         updateMouseStatus()
         driver?.refreshBattery()
+        if pointer.connectedDevices.contains(where: \.isTB900) {
+            let rate = settings.trackball.enabled ? settings.tbStatus.rate : nil
+            let suffix = rate.map { " · last \($0) Hz" } ?? ""
+            menu.addItem(item("Kensington TB900\(suffix)…", #selector(openTrackball)))
+        }
         let gestures = item("Side-Button Gestures", #selector(toggleGestures))
         let controls = settings.sideButtons
         gestures.state = controls.pageSwipes && controls.dragButton != nil ? .on : (gesturesOn ? .mixed : .off)
@@ -479,11 +503,55 @@ import SettingsKit
         DeviceSettingsController.openAccessibilitySettings()
     }
 
-    @objc private func openSettings() {
+    @objc private func openSettings() { showSettings(nil) }
+    @objc private func openTrackball() { showSettings("tb900") }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings(nil)
+        return true
+    }
+
+    @objc private func settingsClosed() {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    private func showSettings(_ page: String?) {
         pointer.rescan()
         let window = settingsWindow ?? deviceSettings.makeSettingsWindow()
+        if settingsWindow == nil, let panel = window.window {
+            panel.collectionBehavior.remove(.canJoinAllSpaces)
+            panel.collectionBehavior.insert(.moveToActiveSpace)
+            NotificationCenter.default.addObserver(self, selector: #selector(settingsClosed),
+                                                   name: NSWindow.willCloseNotification, object: panel)
+            let menu = NSMenu()
+            let appMenu = NSMenu(title: "MouseService")
+            appMenu.addItem(item("Settings…", #selector(openSettings)))
+            appMenu.addItem(withTitle: "Quit MouseService", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            let appItem = NSMenuItem()
+            appItem.submenu = appMenu
+            menu.addItem(appItem)
+            let edit = NSMenu(title: "Edit")
+            for (name, key, action) in [("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
+                                        ("Paste", "v", "paste:"), ("Select All", "a", "selectAll:")] {
+                edit.addItem(withTitle: name, action: NSSelectorFromString(action), keyEquivalent: key)
+            }
+            let editItem = NSMenuItem()
+            editItem.submenu = edit
+            menu.addItem(editItem)
+            let windows = NSMenu(title: "Window")
+            windows.addItem(item("Show Settings Here", #selector(openSettings)))
+            windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+            windows.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+            let windowItem = NSMenuItem()
+            windowItem.submenu = windows
+            menu.addItem(windowItem)
+            NSApp.mainMenu = menu
+            NSApp.windowsMenu = windows
+        }
         settingsWindow = window
-        window.show(page: nil)
+        NSApp.setActivationPolicy(.regular)
+        if window.window?.isMiniaturized == true { window.window?.deminiaturize(nil) }
+        window.show(page: page)
         // A status menu can open while another app is active.
         window.window?.orderFrontRegardless()
         NSApp.activate()

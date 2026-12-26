@@ -22,6 +22,14 @@ final class ScrollRules: Sendable {
 /// source when the config changes.
 @MainActor final class PointerDevices {
     let scrollRules = ScrollRules()
+    var masterSenderIDs: Set<UInt64> {
+        let ids = devices.values.filter {
+            let identity = $0.identity
+            return identity.category == .mouse && identity.vendorID == 0x046d &&
+                (identity.productID == 0xc548 || identity.productName?.contains("MX Master 4") == true)
+        }.map(\.id)
+        return ids.count == 1 ? Set(ids) : []
+    }
     var onSettingsChange: (() -> Void)?
     var connectedDevices: [DeviceIdentity] { devices.values.map(\.identity).sorted {
         ($0.productName ?? "") < ($1.productName ?? "")
@@ -53,6 +61,7 @@ final class ScrollRules: Sendable {
         var original: (resolution: CFTypeRef?, acceleration: CFTypeRef?, linear: CFTypeRef?, curve: NSArray)
         /// What MouseService last wrote; nil: nothing, the device has its own values.
         var applied: PointerSettings?
+        var tuning: TBProfile?
         /// A failed write must be retried even when the requested settings have not changed.
         var needsApply = false
         var curveNeedsRestore = false
@@ -68,6 +77,9 @@ final class ScrollRules: Sendable {
     private var rulesError: String?
     private var loadGeneration = 0
     private var frontmost: String?
+    var trackball = TBSettings()
+    var updateTrackball: ((UInt64?, TBProfile?, String?) -> Void)?
+    func refreshTrackball() { reapply(force: false) }
     private var appObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var fileSource: DispatchSourceFileSystemObject?
@@ -134,7 +146,7 @@ final class ScrollRules: Sendable {
     private func activated(_ app: String?) {
         guard app != frontmost else { return }
         frontmost = app
-        if rules.dependsOnApp { reapply(force: false) }
+        if rules.dependsOnApp || trackball.enabled { reapply(force: false) }
     }
 
     /// Reads the file again and writes every device's settings anew (another program may have changed them).
@@ -363,21 +375,26 @@ final class ScrollRules: Sendable {
 
     /// Every device's pointer settings and the scroll snapshot from the rules and the frontmost app.
     private func reapply(force: Bool) {
+        let receivers = devices.values.filter { $0.identity.isTB900 }
+        let receiver = receivers.count == 1 ? receivers.first?.id : nil
+        let profile = trackball.enabled ? trackball.profile(frontmost) : nil
+        updateTrackball?(receiver, profile, frontmost)
         var scroll: [UInt64: ScrollRule] = [:]
         for id in devices.keys {
             guard let device = devices[id] else { continue }
             let resolved = rules.resolve(device.identity, app: frontmost)
             if resolved.scroll != .none { scroll[id] = resolved.scroll }
-            if resolved.pointer.isEmpty {
+            let tuning = receiver == id && profile?.adaptive == true ? profile : nil
+            if resolved.pointer.isEmpty && tuning == nil {
                 if device.applied != nil { restore(id) }
-            } else if force || device.needsApply || resolved.pointer != device.applied {
-                write(resolved.pointer, to: id)
+            } else if force || device.needsApply || resolved.pointer != device.applied || tuning != device.tuning {
+                write(resolved.pointer, to: id, tuning: tuning)
             }
         }
         scrollRules.set(scroll)
     }
 
-    private func write(_ settings: PointerSettings, to id: UInt64) {
+    private func write(_ settings: PointerSettings, to id: UInt64, tuning: TBProfile? = nil) {
         guard var device = devices[id] else { return }
         let s = device.service
         var succeeded = true
@@ -394,12 +411,15 @@ final class ScrollRules: Sendable {
         func fixed(_ v: Double) -> CFTypeRef { NSNumber(value: Int32(clamping: Int(v * 65536))) }
         // Written whenever a rule covers the device, as LinearMouse does: the system's default is 1 (linear scaling),
         // and with it LinearMouse's accelerations make the pointer far slower (seen 2026-10-27).
-        let curve = PointerAccelerationCurve(settings.profile)
+        let curve = tuning.map(PointerAccelerationCurve.init(trackball:)) ?? PointerAccelerationCurve(settings.profile)
         let linear = curve == nil && settings.disableAcceleration == true
         if device.original.linear != nil {
             set("HIDUseLinearScalingMouseAcceleration", NSNumber(value: linear ? 1 : 0))
         }
-        if let speed = settings.speed {
+        if let tuning {
+            // Anchor 1× to the measured macOS TB900 resolution, independent of hardware DPI.
+            set("HIDPointerResolution", fixed(400 / tuning.sensitivity))
+        } else if let speed = settings.speed {
             set("HIDPointerResolution", fixed(min(max(PointerMath.resolution(speed: speed), 10), 1995)))
         } else {
             set("HIDPointerResolution", device.original.resolution)
@@ -427,6 +447,7 @@ final class ScrollRules: Sendable {
         } else {
             set(device.accelerationKey, device.original.acceleration)
         }
+        device.tuning = tuning
         device.applied = settings
         device.needsApply = !succeeded
         devices[id] = device

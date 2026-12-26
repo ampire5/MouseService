@@ -31,7 +31,7 @@ import Testing
     window.show(page: "devices")
     print("UI-BENCH first window CPU ms: \((cpu() - start) * 1000)")
     for round in 1...4 {
-        for page in ["mouse", "transfer", "devices"] {
+        for page in ["tb900", "mouse", "d100h", "transfer", "devices"] {
             let begin = cpu()
             window.show(page: page)
             print("UI-BENCH round \(round) page \(page) CPU ms: \((cpu() - begin) * 1000)")
@@ -43,7 +43,7 @@ import Testing
         for (appearance, size) in [(NSAppearance.Name.aqua, NSSize(width: 782, height: 637)),
                                    (.darkAqua, NSSize(width: 640, height: 400))] {
             nativeWindow.appearance = NSAppearance(named: appearance)
-            for page in ["devices", "mouse", "transfer"] {
+            for page in ["devices", "tb900", "mouse", "d100h", "transfer"] {
                 window.show(page: page)
                 nativeWindow.setContentSize(size)
                 nativeWindow.layoutIfNeeded()
@@ -59,4 +59,25 @@ import Testing
     window.close()
     UserDefaults.standard.removeObject(forKey: name)
     UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
+}
+
+@Test @MainActor func deviceDiagramsCoverEachPhysicalControlOnce() {
+    let ball = DeviceDiagram.layout(.trackball).regions
+    let expected = TBButton.allCases.map { DiagramPart.key($0) } + [.ball, .wheel(.ring), .wheel(.left), .wheel(.right)]
+    #expect(ball.count == expected.count)
+    #expect(Set(ball.map(\.id)) == Set(expected))
+    #expect(DeviceDiagram.layout(.master).regions.count == 8)
+    #expect(DeviceDiagram.layout(.dial).regions.count == 8)
+    #expect(DeviceDiagram.layout(.mouse).regions.count == 2)
+    // Topmost path under each sample, including the ball inside the ring.
+    let samples: [(CGFloat, CGFloat, DiagramPart)] = [
+        (92, 116, .ball), (92, 69, .wheel(.ring)), (12, 95, .wheel(.left)), (172, 95, .wheel(.right)),
+        (40, 54, .key(.upperLeft)), (144, 54, .key(.upperRight)),
+        (40, 177, .key(.lowerLeft)), (144, 177, .key(.lowerRight)),
+        (45, 20, .key(.small1)), (76, 20, .key(.small2)), (107, 20, .key(.small3)), (138, 20, .key(.small4))
+    ]
+    for (x, y, expected) in samples {
+        let hit = ball.last { $0.path.contains(CGPoint(x: x, y: y)) }
+        #expect(hit?.id == expected)
+    }
 }

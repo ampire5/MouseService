@@ -8,6 +8,7 @@ struct SettingsTransfer: Codable, Sendable {
     let preferences: [String: String]
 
     static let preferenceDefaults = [
+        TBSettings.key: TBSettings().encoded,
         "haptic-strength": "keep", "mx-panel-force": "0", "wheel-mode": "ratchet", "gesturesOn": "yes",
         "side-button-page-swipes": "yes", "side-button-drag": "yes",
         "side-button-drag-button": "back", "side-button-drag-threshold": "6",
@@ -22,6 +23,7 @@ struct SettingsTransfer: Codable, Sendable {
 
     static func validate(_ value: String, key: String) -> String? {
         switch key {
+        case TBSettings.key: return TBSettings.decode(value) == nil ? "Invalid TB900 profile." : nil
         case "haptic-strength":
             return value.lowercased() == "keep" || Int(value).map { (0...100).contains($0) } == true
                 ? nil : "Use 0–100 or keep."

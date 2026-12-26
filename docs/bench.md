@@ -68,6 +68,26 @@ open Settings. First visits took 18.3 ms for Buttons & Wheel and 11.6 ms for Imp
 3.0–4.3 ms. The application picker was checked at both captured window sizes and wraps its controls in the
 narrow layout.
 
+## TB900 device page
+
+December 24, 2026, local Apple Silicon Mac, macOS 27.3, Swift debug build.
+Run `MOUSESERVICE_UI_BENCH=1 swift test --filter settingsWindowResponsiveness`.
+Main-thread CPU in milliseconds with the real settings window and isolated preferences.
+
+| Window | First TB900 visit | Return 1 | Return 2 | Return 3 |
+| ---: | ---: | ---: | ---: | ---: |
+| 119.3 | 51.3 | 4.4 | 4.4 | 5.0 |
+
+The Intel Mac and end-to-end gesture checks remain pending.
+
+## Interactive device layouts
+
+Local Apple Silicon Mac, release build, isolated preferences, real window.
+`MOUSESERVICE_UI_BENCH=1 swift test -c release --filter settingsWindowResponsiveness`.
+TB900 first visit took 123.7 ms of main-thread CPU with eager ball controls and 86.6 ms
+after moving the controls below the outline into a lazy stack. Returns took 5.1, 4.5 and
+7.2 ms. This measures page selection, not physical click latency. Intel remains untested.
+
 ## Shared pointing contract, 2026-12-26
 
 The existing direct Game Controller channel and the one-way command path remain in place. The XPC 1.4
