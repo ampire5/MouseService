@@ -67,3 +67,14 @@ The same four-round check on Apple Silicon with macOS 27.2.1 measured 130.3 ms o
 open Settings. First visits took 18.3 ms for Buttons & Wheel and 11.6 ms for Import & Export. Return visits took
 3.0–4.3 ms. The application picker was checked at both captured window sizes and wraps its controls in the
 narrow layout.
+
+## Shared pointing contract, 2026-12-26
+
+The existing direct Game Controller channel and the one-way command path remain in place. The XPC 1.4
+profile snapshot is emitted only on connection or a changed profile, never per motion report. Native scroll
+metadata leaves original deltas intact. `pointingProfileFollowsConnectionAndChanges`,
+`configuredMotionSupersedesLegacyCalibrationAndPreservesFineControl`, and
+`nativeWheelStepPolicyKeepsEveryReportAndOriginalDelta` exercise delivery and exact motion scaling.
+FrameScrub's existing pulse, reversal, acceleration and deadline replays use the same shared algorithms;
+Loupe retains its bounded 8 ms motion batch. These checks are deterministic replay, not hardware-to-display
+latency measurements. Recheck the press-latency probe and physical scrubbing on Intel and Apple Silicon.

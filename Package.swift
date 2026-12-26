@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "MouseService", targets: ["MouseService"]),
         // What apps link: the client and the contract's types.
         .library(name: "MouseClient", targets: ["MouseClient", "MouseContract"]),
+        .library(name: "MouseContract", targets: ["MouseContract"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ampire5/LogiHIDPP.git", from: "0.1.2"),

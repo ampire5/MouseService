@@ -26,6 +26,22 @@ Master 4 is handled over HID++ through [LogiHIDPP](https://github.com/ampire5/Lo
   a reversed wheel, scrolls dropped under a modifier. Design: `docs/superpowers/specs/2026-10-27-pointer-wheel-design.md`
   and `2026-10-28-yaml-config-design.md`.
 
+## Application input contract
+
+Applications link `MouseContract` for logical control roles, semantic haptics, and input policy types;
+`MouseClient` supplies the live connection and device adapters. Existing named pointing commands use the
+process-specific local command port. Applications execute those commands against their own window and document state.
+
+Contract 1.4 also sends a calibration snapshot on connection and when profiles change. The direct Game Controller
+capture remains in the client process, so high-rate motion does not go through XPC. The client matches sources,
+applies the calibrated transfer curve and provides relative travel. The application owns timeline rounding, focus,
+and presentation. Old clients and settings continue to work.
+
+Native scrolls keep their original deltas, timestamp, phases and flags. Opt-in step metadata specifies the
+number of reports for discrete navigation; the receiving surface decides whether to use that policy or
+ordinary AppKit scrolling. `ViewingControlClient` and `EditingControllerInput` adapt legacy external controller
+inputs to semantic actions, including hold cancellation, without exposing physical button codes to applications.
+
 Needs macOS 26 and the Accessibility permission (for the gestures and the scroll rules).
 
 ## Install with Homebrew

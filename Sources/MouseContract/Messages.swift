@@ -19,7 +19,8 @@ public struct ContractVersion: Comparable, Hashable, Sendable {
     }
 
     public static let swipeLifecycle = ContractVersion(major: 1, minor: 1)
-    public static let current = ContractVersion(major: 1, minor: 3)
+    public static let pointingProfiles = ContractVersion(major: 1, minor: 4)
+    public static let current = pointingProfiles
 
     public var text: String { "\(major).\(minor)" }
 
@@ -152,4 +153,5 @@ public enum ServiceMessage: Equatable, Sendable {
     /// The main wheel's state, to the client under the pointer; `byButton`: the user switched it with SmartShift.
     case wheel(highResolution: Bool, mode: WheelMode?, byButton: Bool)
     case device(DeviceInfo)
+    case pointingProfile(PointingProfile)
 }

@@ -1,0 +1,20 @@
+/// Persisted preference names retained for importing and editing older configuration files.
+public enum LegacyPointingPreferences {
+    public static let motionUnits = "tb900-ball-stroke-units"
+    public static let motionSeconds = "tb900-ball-seconds"
+    public static let motionThreshold = "tb900-ball-threshold"
+    public static let motionGain = "tb900-ball-max-gain"
+    public static let motionAcceleration = "tb900-ball-acceleration"
+    public static let timedWheelAcceleration = "tb900-ring-acceleration"
+    public static let editingEnabled = "tourbox"
+    public static let editingFramesPerPulse = "tourbox-frames-per-pulse"
+    public static let editingAcceleration = "tourbox-accel"
+    public static let editingAccelerationStart = "tourbox-accel-start"
+    public static let editingScrollPoints = "tourbox-scroll-points"
+    public static let editingScrollInvert = "tourbox-scroll-invert"
+    public static let editingModifiersSwap = "tourbox-knob-modifiers-swap"
+    public static let editingLegacyFastMultiplier = "tourbox-fast-multiplier"
+    public static let viewingEnabled = "d100h"
+    public static let viewingMuteDetents = "d100h-mute-detents"
+    public static let viewingEdgeOffset = "d100h-edge-offset"
+}

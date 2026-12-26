@@ -30,6 +30,8 @@ import XPC
     /// The service acknowledged this client's request for side-button swipe events.
     public private(set) var receivesSwipeLifecycle = false
     public private(set) var device = DeviceInfo.absent
+    public private(set) var pointingProfile = PointingProfile.empty
+    public var onPointingProfile: ((PointingProfile) -> Void)?
     /// The controls the mouse reports while the system still gets their buttons: drop the system's events of these.
     public private(set) var watching: Set<UInt16> = []
     /// The main wheel's state, as last heard (while the pointer is over a window the app declared).
@@ -241,11 +243,14 @@ import XPC
         case let .device(device):
             self.device = device
             onDevice?(device)
+        case let .pointingProfile(profile):
+            updatePointingProfile(profile)
         }
     }
 
     /// The service went away: finish the swipe, release held controls, and clear ownership.
     private func lost() {
+        updatePointingProfile(.empty)
         let now = ProcessInfo.processInfo.systemUptime
         if d100hInputRequested { onD100HInput?(.cancelled, now) }
         receivesSwipeLifecycle = false
@@ -263,6 +268,12 @@ import XPC
             watching = []
             onWatching?([])
         }
+    }
+
+    private func updatePointingProfile(_ profile: PointingProfile) {
+        guard profile != pointingProfile else { return }
+        pointingProfile = profile
+        onPointingProfile?(profile)
     }
 
     private func setAvailable(_ available: Bool) {

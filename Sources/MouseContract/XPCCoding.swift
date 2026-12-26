@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import XPC
 
 // The messages as XPC dictionaries: a string `type` and the fields named as in the Swift cases. A set of controls is
@@ -155,6 +156,11 @@ extension ServiceMessage {
         case let .device(device):
             d.type("device")
             d.set("device", Self.encode(device))
+        case let .pointingProfile(profile):
+            d.type("pointingProfile")
+            if let data = try? JSONEncoder().encode(profile) {
+                d.string("profile", String(decoding: data, as: UTF8.self))
+            }
         }
         return d.object
     }
@@ -213,6 +219,11 @@ extension ServiceMessage {
         case "device":
             guard let device = d.dictionary("device").flatMap(Self.decodeDevice) else { return nil }
             self = .device(device)
+        case "pointingProfile":
+            guard let value = d.string("profile"), value.utf8.count <= 8192,
+                  let profile = try? JSONDecoder().decode(PointingProfile.self, from: Data(value.utf8)),
+                  profile.isValid else { return nil }
+            self = .pointingProfile(profile)
         default:
             return nil
         }

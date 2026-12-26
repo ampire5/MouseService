@@ -13,6 +13,8 @@ import XPC
         var id: ClientID?
         var bundleID = ""
         var swipeLifecycle = false
+        var supportsPointingProfiles = false
+        var lastPointingProfile: PointingProfile?
         var dialRequest = D100HDevice.Request()
         init(_ connection: xpc_connection_t) { self.connection = connection }
     }
@@ -40,6 +42,23 @@ import XPC
 
     /// Called when the user's SmartShift press set the global wheel mode: the app saves it.
     public var onGlobalModeChange: ((WheelMode) -> Void)?
+
+    /// A snapshot for a requesting application. Called on connection and when device or profile settings change.
+    public var pointingProfile: ((String) -> PointingProfile)?
+
+    public func refreshPointingProfiles() {
+        for (id, peer) in peers where peer.supportsPointingProfiles {
+            sendPointingProfile(to: id, peer: peer)
+        }
+    }
+
+    private func sendPointingProfile(to id: ClientID, peer: Peer) {
+        guard peer.supportsPointingProfiles else { return }
+        guard let profile = pointingProfile?(peer.bundleID) else { return }
+        guard profile != peer.lastPointingProfile else { return }
+        peer.lastPointingProfile = profile
+        send(.pointingProfile(profile), to: id)
+    }
 
     /// `globalMode`: the saved one. The first state, with the global mode in it, goes to the driver at once.
     public init(driver: any MouseDriver, version: String, globalMode: WheelMode = .ratchet, d100h: D100HDevice) {
@@ -150,9 +169,11 @@ import XPC
             peer.id = id
             peer.bundleID = bundleID
             peer.swipeLifecycle = swipeLifecycle && clientVersion >= .swipeLifecycle
+            peer.supportsPointingProfiles = clientVersion >= .pointingProfiles
             newcomers[ObjectIdentifier(peer.connection)] = nil
             peers[id] = peer
             send(.welcome(serviceVersion: version, device: driver.device, swipeLifecycle: peer.swipeLifecycle), to: id)
+            sendPointingProfile(to: id, peer: peer)
             run(arbiter.connect(id, pid: xpc_connection_get_pid(peer.connection)))
             reportClientPIDs()
         case let .want(want):

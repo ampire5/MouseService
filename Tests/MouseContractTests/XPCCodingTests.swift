@@ -95,5 +95,13 @@ private let wish = WheelWish(window: 7, rects: [CGRect(x: 1, y: 2, width: 3, hei
     #expect(v11 < ContractVersion(major: 2, minor: 0))
     #expect(ContractVersion("1.2") == ContractVersion(major: 1, minor: 2))
     #expect(ContractVersion("x") == nil)
-    #expect(ContractVersion.current.text == "1.3")
+    #expect(ContractVersion.current.text == "1.4")
+}
+
+@Test func pointingProfilesRoundTripWithoutChangingLegacyMessages() {
+    let profile = PointingProfile(sources: [.init(identifier: "relative controller", calibration: .init(strokeUnits: 1200, secondsPerStroke: 2, accelerates: true))], accelerateTimedWheel: false)
+    let message = ServiceMessage.pointingProfile(profile)
+    #expect(ServiceMessage(xpc: message.xpc()) == message)
+    #expect(profile.calibration(for: "relative controller")?.sensitivity == 0.4)
+    #expect(profile.calibration(for: "another controller") == nil)
 }
