@@ -65,6 +65,10 @@ public final class PointingMotionCapture {
     private var onMove: (@MainActor (PointingMotionSample) -> Void)?
     private var onDisconnect: (@MainActor () -> Void)?
 
+    /// Cursor association is global. Let a viewer yield to another mouse on its first movement.
+    public var onOtherMouse: (@MainActor () -> Void)?
+    private var otherInputs: [GCMouseInput] = []
+
     public var isActive: Bool { onMove != nil }
 
     public func start(sourceName: String? = nil, onMove: @escaping @MainActor (PointingMotionSample) -> Void, onDisconnect: @escaping @MainActor () -> Void) -> Bool {
@@ -112,6 +116,22 @@ public final class PointingMotionCapture {
         generation += 1
         let generation = generation
         for input in inputs { input.mouseMovedHandler = nil }
+        for input in otherInputs { input.mouseMovedHandler = nil }
+        otherInputs = []
+        if onOtherMouse != nil, sourceName != nil, !mice.isEmpty {
+            otherInputs = GCMouse.mice().compactMap(\.mouseInput).filter { candidate in
+                candidate.mouseMovedHandler == nil && !mice.contains { $0 === candidate }
+            }
+            for input in otherInputs {
+                input.mouseMovedHandler = { [weak self] _, dx, dy in
+                    guard dx != 0 || dy != 0 else { return }
+                    MainActor.assumeIsolated {
+                        guard let self, self.generation == generation else { return }
+                        self.onOtherMouse?()
+                    }
+                }
+            }
+        }
         inputs = mice
         for input in inputs {
             let identifier = GCMouse.mice().first { $0.mouseInput === input }?.vendorName

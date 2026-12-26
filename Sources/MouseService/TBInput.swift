@@ -258,6 +258,20 @@ final class TBInput: @unchecked Sendable {
         else { TBOutput.perform(action, shortcuts: profile.shortcuts) }
     }
 
+    private func beginHold(_ name: String, for button: TBButton) {
+        guard endHolds[button] == nil else { return }
+        if let commandSink {
+            commandSink(name + "Down")
+            endHolds[button] = { commandSink(name + "Up") }
+        } else if let pid = frontmost(), let app {
+            let endpoint = profile.endpoint ?? app
+            pointing.send(name + "Down", to: pid, endpoint: endpoint, source: nil, status: status)
+            endHolds[button] = { [pointing, status] in
+                pointing.send(name + "Up", to: pid, endpoint: endpoint, source: nil, status: status)
+            }
+        }
+    }
+
     func press(_ button: TBButton, at time: Double = ProcessInfo.processInfo.systemUptime) {
         guard pressed.insert(button).inserted else { return }
         label(button.title)
@@ -281,16 +295,7 @@ final class TBInput: @unchecked Sendable {
             }
             output(gesture.press(.back, at: time))
         } else if profile.action(button).continuous, let name = profile.action(button).command {
-            if let commandSink {
-                commandSink(name + "Down")
-                endHolds[button] = { commandSink(name + "Up") }
-            } else if let pid = frontmost(), let app {
-                let endpoint = profile.endpoint ?? app
-                pointing.send(name + "Down", to: pid, endpoint: endpoint, source: nil, status: status)
-                endHolds[button] = { [pointing, status] in
-                    pointing.send(name + "Up", to: pid, endpoint: endpoint, source: nil, status: status)
-                }
-            }
+            beginHold(name, for: button)
         } else if profile.longPress[button] == nil && !profile.hasChord(button) {
             perform(profile.action(button))
         }
@@ -501,6 +506,11 @@ final class TBInput: @unchecked Sendable {
         case .native where !rule.reversed: return false
         case .native where wheel == .right: perform(step > 0 ? .zoomIn : .zoomOut)
         case .custom:
+            // Some commands need a release even on a chord with the native primary button.
+            // Start only on the first accepted turn, leaving ordinary clicks and drags alone.
+            if let owner, owner != profile.modifier, rule.holdsModifier == true {
+                beginHold("modifier", for: owner)
+            }
             let action = step > 0 ? rule.positive : rule.negative
             if action.percentage, let command = action.command {
                 send(command + ":" + String(rule.amount))

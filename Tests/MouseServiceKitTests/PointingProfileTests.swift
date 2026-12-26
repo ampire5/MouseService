@@ -6,7 +6,7 @@ import Testing
     let rig = Rig()
     defer { rig.shutDown() }
     let first = PointingProfile(sources: [.init(identifier: "relative", calibration: .init(strokeUnits: 1200, secondsPerStroke: 2))], accelerateTimedWheel: false)
-    let second = PointingProfile(sources: [.init(identifier: "relative", calibration: .init(strokeUnits: 2400, secondsPerStroke: 1))], accelerateTimedWheel: true)
+    let second = PointingProfile(sources: [.init(identifier: "relative", calibration: .init(strokeUnits: 2400, secondsPerStroke: 1))], accelerateTimedWheel: true, motionSource: "relative")
     var current = first
     rig.service.pointingProfile = { bundleID in bundleID == "test.pointing" ? current : .empty }
     let client = MouseClient(bundleID: "test.pointing", endpointProvider: { rig.listener.endpoint })

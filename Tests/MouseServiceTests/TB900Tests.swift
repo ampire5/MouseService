@@ -643,3 +643,34 @@ private func exampleProfiles() -> TBSettings {
         #expect(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == delta)
     }
 }
+
+@Test @MainActor func ringModifierFollowsChordAndReleasesOnFocusLoss() {
+    let input = TBInput(status: TBStatus())
+    var sent: [String] = []
+    input.commandSink = { sent.append($0) }
+    var p = TBProfile()
+    p.buttons[.upperRight] = TBAction(rawValue: "motion:toggleScrub")
+    p.chords = [
+        "lowerLeft.ring": TBWheel(mode: .custom, positive: TBAction(rawValue: "app:shuttleEarlier"),
+                                  negative: TBAction(rawValue: "app:shuttleLater"), holdsModifier: true),
+        "upperRight.ring": TBWheel(mode: .custom, amount: 5, positive: TBAction(rawValue: "step:correctionDown"),
+                                   negative: TBAction(rawValue: "step:correctionUp"))
+    ]
+    input.update(p, app: "player")
+    #expect(p.passesPrimary)
+    input.press(.lowerLeft)
+    #expect(sent.isEmpty)
+    #expect(input.turn(.ring, 1, flags: []))
+    #expect(input.turn(.ring, -1, flags: []))
+    input.release(.lowerLeft)
+    #expect(sent == ["modifierDown", "shuttleEarlier", "shuttleLater", "modifierUp"])
+    input.press(.upperRight)
+    #expect(input.turn(.ring, -1, flags: []))
+    input.release(.upperRight)
+    #expect(sent.suffix(3) == ["modifierDown", "correctionUp:5", "modifierUp"])
+    input.press(.lowerLeft)
+    #expect(input.turn(.ring, 1, flags: []))
+    input.update(p, app: "other")
+    input.release(.lowerLeft)
+    #expect(sent.suffix(3) == ["modifierDown", "shuttleEarlier", "modifierUp"])
+}

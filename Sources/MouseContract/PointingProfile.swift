@@ -45,16 +45,20 @@ public struct PointingProfile: Codable, Equatable, Sendable {
     }
 
     private let sources: [Source]
+    /// Unique source assigned to a motion button, even without a calibration.
+    public let motionSource: String?
     public let accelerateTimedWheel: Bool?
 
-    public init(sources: [Source] = [], accelerateTimedWheel: Bool? = nil) {
+    public init(sources: [Source] = [], accelerateTimedWheel: Bool? = nil, motionSource: String? = nil) {
+        self.motionSource = motionSource
         self.sources = sources
         self.accelerateTimedWheel = accelerateTimedWheel
     }
 
     public static let empty = PointingProfile()
     public var isValid: Bool {
-        sources.count <= 16 && sources.allSatisfy(\.valid) && Set(sources.map(\.identifier)).count == sources.count
+        if let motionSource, motionSource.isEmpty || motionSource.utf8.count > 256 { return false }
+        return sources.count <= 16 && sources.allSatisfy(\.valid) && Set(sources.map(\.identifier)).count == sources.count
     }
 
     public func calibration(for source: String?) -> PointingMotionCalibration? {

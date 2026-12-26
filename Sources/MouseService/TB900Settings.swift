@@ -108,6 +108,7 @@ struct TBWheel: Codable, Equatable, Sendable {
     var reversed = false
     var positive: TBAction = .zoomIn
     var negative: TBAction = .zoomOut
+    var holdsModifier: Bool?
     var valid: Bool { (1...16).contains(units) && (1...60).contains(amount) && positive.valid && negative.valid }
 }
 

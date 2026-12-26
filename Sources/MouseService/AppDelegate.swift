@@ -214,11 +214,13 @@ import SettingsKit
             guard let self, settings.trackball.enabled else { return .empty }
             let profile = settings.trackball.profile(bundleID)
             var sources: [PointingProfile.Source] = []
-            if let calibration = profile.motionCalibration,
-               let name = pointer.connectedDevices.first(where: \.isTB900)?.productName {
+            let devices = pointer.connectedDevices.filter(\.isTB900)
+            let source = devices.count == 1 ? devices.first?.productName : nil
+            if let calibration = profile.motionCalibration, let name = source {
                 sources.append(.init(identifier: name, calibration: calibration))
             }
-            return PointingProfile(sources: sources, accelerateTimedWheel: profile.accelerateTimedWheel)
+            return PointingProfile(sources: sources, accelerateTimedWheel: profile.accelerateTimedWheel,
+                                   motionSource: profile.usesMotion ? source : nil)
         }
         d100h.start()
         // A SmartShift press where no app asks for a mode is the user's choice: kept as the setting.
