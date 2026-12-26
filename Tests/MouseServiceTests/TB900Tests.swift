@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 import GestureCore
+import MouseContract
 import Testing
 @testable import MouseService
 
@@ -625,4 +626,20 @@ private func exampleProfiles() -> TBSettings {
     #expect(!input.turn(.ring, -1, flags: []))
     #expect(input.turn(.right, 1, flags: []))
     #expect(sent.suffix(2) == ["decrease:5", "volumeUp:2"])
+}
+
+@Test @MainActor func nativeWheelStepPolicyKeepsEveryReportAndOriginalDelta() throws {
+    let input = TBInput(status: TBStatus())
+    var profile = TBProfile()
+    profile.timedRing = true
+    profile.ring.units = 3
+    input.update(profile, app: "example.viewer")
+    for value: Int32 in [1, 4, 12, -3] {
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                         wheel1: value, wheel2: 0, wheel3: 0))
+        let delta = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+        #expect(!input.handleMouse(.scrollWheel, event))
+        #expect(NativeWheel.reportsPerStep(event) == 3)
+        #expect(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == delta)
+    }
 }

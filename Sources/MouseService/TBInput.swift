@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import GestureCore
+import MouseContract
 
 /// Owned by SideButtonTap. HID callbacks, gesture state and CG events all use its run loop.
 final class TBInput: @unchecked Sendable {
@@ -397,9 +398,12 @@ final class TBInput: @unchecked Sendable {
                         timestamp: Double(event.timestamp) / 1e9)
             // Preserve native hit testing, deltas, flags and timing. A cooperating
             // video surface can recognize the ring without consuming scrolls elsewhere.
-            if !consumed, vertical != 0, !holding, profile.timedRing == true,
+            if !consumed, vertical != 0, !holding, chordOwner[.ring] == nil, profile.timedRing == true,
                profile.ring.mode == .native, event.getIntegerValueField(.eventSourceUserData) == 0 {
-                event.setIntegerValueField(.eventSourceUserData, value: 0x544239303052494E)
+                // Preserve v1 for existing single-report profiles; configurable steps use the generic marker.
+                let legacy = profile.ring.units == 1 && profile.accelerateTimedWheel == nil
+                let marker = legacy ? NativeWheel.legacyMarker : NativeWheel.marker(reportsPerStep: profile.ring.units)
+                event.setIntegerValueField(.eventSourceUserData, value: marker)
             }
             return consumed
         case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
@@ -482,6 +486,10 @@ final class TBInput: @unchecked Sendable {
             chordOwner[wheel] = owner
         }
         label(wheel.rawValue + (direction > 0 ? " +" : " −"))
+        // A step threshold belongs to the cooperating navigation surface. Native scrolling always receives every report.
+        if wheel == .ring, owner == nil, profile.timedRing == true, rule.mode == .native, !rule.reversed {
+            return false
+        }
         let step = rule.reversed ? -direction : direction
         guard counters[wheel, default: TBAccumulator()].feed(step, units: rule.units) else { return true }
         switch rule.mode {

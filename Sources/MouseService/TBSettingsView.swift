@@ -2,6 +2,7 @@ import UniformTypeIdentifiers
 import AppKit
 import SwiftUI
 import SettingsKit
+import MouseContract
 
 struct TBSettingsView: View {
     let store: ServiceSettings
@@ -96,6 +97,20 @@ struct TBSettingsView: View {
                 }
                 inheritance.control(wheel.id)
                 TBWheelView(modeInDiagram: true, rule: wheelBinding, wheel: wheel, commands: profile.wrappedValue.commands ?? [:])
+                if wheel == .ring && profile.wrappedValue.ring.mode == .native {
+                    Toggle("Timeline step metadata", isOn: Binding(get: { profile.wrappedValue.timedRing == true },
+                        set: { enabled in
+                            profile.wrappedValue.timedRing = enabled
+                            if enabled && profile.wrappedValue.accelerateTimedWheel == nil {
+                                profile.wrappedValue.accelerateTimedWheel = true
+                            }
+                        }))
+                    if profile.wrappedValue.timedRing == true {
+                        inheritance.control("timelineWheel")
+                        Toggle("Accelerate timeline steps", isOn: Binding(get: { profile.wrappedValue.accelerateTimedWheel ?? true },
+                            set: { profile.wrappedValue.accelerateTimedWheel = $0 }))
+                    }
+                }
             case .combos:
                 combinations
             }
@@ -369,6 +384,31 @@ private struct TBBallView: View {
                 .foregroundStyle(.secondary)
         }
         Divider()
+        inheritance.control("motionCalibration")
+        Toggle("Customize timeline motion", isOn: Binding(get: { profile.motionCalibration != nil },
+            set: { profile.motionCalibration = $0 ? .init() : nil }))
+        if profile.motionCalibration != nil {
+            let calibration = Binding<PointingMotionCalibration>(get: { profile.motionCalibration ?? .init() },
+                set: { profile.motionCalibration = $0 })
+            Stepper("Seconds per stroke: \(calibration.wrappedValue.secondsPerStroke.formatted())",
+                    value: calibration.secondsPerStroke, in: 0...10, step: 0.1)
+            HStack {
+                Text("Input units per stroke")
+                TextField("Units", value: Binding(get: { calibration.wrappedValue.strokeUnits }, set: { value in
+                    guard value.isFinite else { return }
+                    calibration.wrappedValue.strokeUnits = value == 0 ? 0 : min(24_000, max(240, value))
+                }), format: .number).monospacedDigit()
+            }
+            Toggle("Accelerate timeline motion", isOn: calibration.accelerates)
+            if calibration.wrappedValue.accelerates {
+                Stepper("Acceleration threshold: \(Int(calibration.wrappedValue.accelerationThreshold)) units/s",
+                        value: calibration.accelerationThreshold, in: 100...200_000, step: 500)
+                Stepper("Maximum gain: \(calibration.wrappedValue.maximumGain.formatted())×",
+                        value: calibration.maximumGain, in: 1...2.5, step: 0.1)
+            }
+            Text("Zero stroke units or time keeps the application's default sensitivity.").foregroundStyle(.secondary)
+        }
+        Divider()
         inheritance.control("gesture")
         Picker("Gesture modifier", selection: $profile.modifier) {
             Text("None").tag(nil as TBButton?)
@@ -530,7 +570,7 @@ private struct TBWheelView: View {
                 Stepper("Amount per step: \(rule.amount) \(rule.mode == .pixels || rule.mode == .smooth ? "px" : "lines")", value: $rule.amount, in: 1...60)
             }
             Text(wheel == .right ? "Native sends the receiver’s zoom shortcuts." :
-                 "Native keeps system acceleration. Discrete counts pulses. Check the direction in the readout above.")
+                 "Native keeps system acceleration. With timeline metadata, pulses per step only applies to discrete navigation. Discrete emits synthetic steps.")
                 .foregroundStyle(.secondary)
         }
         Button("Reset control") { rule = wheel == .held ? TBWheel(mode: .custom) : TBWheel() }

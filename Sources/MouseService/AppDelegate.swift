@@ -112,6 +112,7 @@ import SettingsKit
             }
             let product = self?.pointer.connectedDevices.first(where: \.isTB900)?.productName
             self?.tap?.configureTrackball(id: id, profile: profile, app: app, sourceName: product)
+            self?.service?.refreshPointingProfiles()
         }
         settings.onTrackballChange = { [weak self] in self?.updateTap() }
         pointer.start()
@@ -209,6 +210,16 @@ import SettingsKit
         driver.onBatteryChange = { [weak self] in self?.updateMouseStatus() }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let service = Service(driver: driver, version: version, globalMode: settings.wheelMode, d100h: d100h)
+        service.pointingProfile = { [weak self] bundleID in
+            guard let self, settings.trackball.enabled else { return .empty }
+            let profile = settings.trackball.profile(bundleID)
+            var sources: [PointingProfile.Source] = []
+            if let calibration = profile.motionCalibration,
+               let name = pointer.connectedDevices.first(where: \.isTB900)?.productName {
+                sources.append(.init(identifier: name, calibration: calibration))
+            }
+            return PointingProfile(sources: sources, accelerateTimedWheel: profile.accelerateTimedWheel)
+        }
         d100h.start()
         // A SmartShift press where no app asks for a mode is the user's choice: kept as the setting.
         service.onGlobalModeChange = { [weak self] mode in
@@ -320,6 +331,7 @@ import SettingsKit
             settings.tbStatus.message = "Input unavailable. Check Accessibility and gesture support."
         }
         pointer.refreshTrackball()
+        service?.refreshPointingProfiles()
         // The scroll rules need only the permission; gestures off leaves them on.
         if scrollTap == nil, AXIsProcessTrusted(), let scroll = ScrollTap(rules: pointer.scrollRules), scroll.start() {
             scrollTap = scroll

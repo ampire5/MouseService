@@ -1,4 +1,5 @@
 import Foundation
+import MouseContract
 import PointerCore
 
 extension DeviceIdentity {
@@ -137,6 +138,8 @@ struct TBProfile: Codable, Equatable, Sendable {
     var commands: [String: String]?
     var endpoint: String?
     var timedRing: Bool?
+    var motionCalibration: PointingMotionCalibration?
+    var accelerateTimedWheel: Bool?
     var modifier: TBButton? = .upperRight
     var buttons: [TBButton: TBAction] = [:]
     var longPress: [TBButton: TBAction] = [:]
@@ -171,6 +174,8 @@ struct TBProfile: Codable, Equatable, Sendable {
             p.threshold = base.threshold
         }
         if !overrides.contains("ring") { p.ring = base.ring }
+        if !overrides.contains("motionCalibration") { p.motionCalibration = base.motionCalibration }
+        if !overrides.contains("timelineWheel") { p.accelerateTimedWheel = base.accelerateTimedWheel }
         if !overrides.contains("left") { p.left = base.left }
         if !overrides.contains("right") { p.right = base.right }
         if !overrides.contains("held") { p.held = base.held }
@@ -197,6 +202,7 @@ struct TBProfile: Codable, Equatable, Sendable {
         && (chords ?? [:]).values.allSatisfy(\.valid)
         && (commands ?? [:]).allSatisfy { TBAction(rawValue: $0.key).command != nil && $0.value.count <= 100 }
         && [ring, left, right, held].allSatisfy(\.valid)
+        && (motionCalibration?.isValid ?? true)
     }
 }
 
@@ -268,7 +274,7 @@ struct TBRate {
 
 extension TBProfile {
     static var fields: Set<String> {
-        var fields: Set<String> = ["ball", "gesture", "ring", "left", "right", "held",
+        var fields: Set<String> = ["ball", "gesture", "ring", "left", "right", "held", "motionCalibration", "timelineWheel",
                                    TBAction.shortcut1.rawValue, TBAction.shortcut2.rawValue]
         for b in TBButton.allCases {
             fields.insert(b.rawValue)
@@ -288,6 +294,8 @@ extension TBProfile {
             changed.insert("gesture")
         }
         if ring != old.ring { changed.insert("ring") }
+        if motionCalibration != old.motionCalibration { changed.insert("motionCalibration") }
+        if accelerateTimedWheel != old.accelerateTimedWheel || timedRing != old.timedRing { changed.insert("timelineWheel") }
         if left != old.left { changed.insert("left") }
         if right != old.right { changed.insert("right") }
         if held != old.held { changed.insert("held") }
