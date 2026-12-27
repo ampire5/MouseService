@@ -69,27 +69,62 @@ enum TBOutput {
     }
 }
 
-/// A single finite pixel tail per wheel. Direction changes discard the previous tail.
+/// Integrate each turn over a fixed interval, independent of timer jitter.
+/// Round only the combined distance so overlapping turns share fractional pixels.
+struct TBSmoothTravel {
+    private struct Pulse {
+        let start: TimeInterval
+        let pixels: Int
+    }
+    private var pulses: [Pulse] = []
+    private var delivered = 0
+    var isEmpty: Bool { pulses.isEmpty }
+
+    mutating func add(_ pixels: Int, at now: TimeInterval) {
+        guard pixels != 0 else { return }
+        if let last = pulses.last, (last.pixels < 0) != (pixels < 0) { self = .init() }
+        pulses.append(Pulse(start: now, pixels: pixels))
+    }
+
+    mutating func sample(at now: TimeInterval) -> Int {
+        var total = 0.0
+        var finished = 0
+        var count = 0
+        for pulse in pulses {
+            let t = min(1, max(0, (now - pulse.start) / 0.096))
+            total += Double(pulse.pixels) * t * t * (3 - 2 * t)
+            if t == 1 {
+                finished += pulse.pixels
+                count += 1
+            }
+        }
+        let target = Int(total.rounded())
+        let delta = target - delivered
+        delivered = target - finished
+        pulses.removeFirst(count)
+        return delta
+    }
+}
+
 final class TBSmoothing: @unchecked Sendable {
     private var timer: Timer?
-    private var pending = 0
+    private var travel = TBSmoothTravel()
     private var flags: CGEventFlags = []
     func add(_ amount: Int, horizontal: Bool, flags: CGEventFlags) {
-        if self.flags != flags || pending * amount < 0 { stop() }
+        if self.flags != flags { stop() }
         self.flags = flags
-        pending += amount
+        travel.add(amount, at: ProcessInfo.processInfo.systemUptime)
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            let delta = (self.pending > 0 ? 1 : -1) * max(1, abs(self.pending) / 4)
-            self.pending -= delta
-            TBOutput.scroll(delta, horizontal: horizontal, pixels: true, flags: self.flags)
-            if self.pending == 0 { self.stop() }
+            let delta = self.travel.sample(at: ProcessInfo.processInfo.systemUptime)
+            if delta != 0 { TBOutput.scroll(delta, horizontal: horizontal, pixels: true, flags: self.flags) }
+            if self.travel.isEmpty { self.stop() }
         }
     }
     func stop() {
         timer?.invalidate()
         timer = nil
-        pending = 0
+        travel = .init()
     }
 }

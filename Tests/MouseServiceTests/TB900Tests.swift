@@ -674,3 +674,47 @@ private func exampleProfiles() -> TBSettings {
     input.release(.lowerLeft)
     #expect(sent.suffix(3) == ["modifierDown", "shuttleEarlier", "modifierUp"])
 }
+
+@Test func smoothTravelPreservesDistanceAcrossIrregularTicks() {
+    for pixels in [-24, -1, 1, 24] {
+        var travel = TBSmoothTravel()
+        var distance = 0
+        for i in 0..<80 {
+            let time = Double(i) / 200
+            travel.add(pixels, at: time)
+            if i % 3 == 0 || i % 7 == 0 {
+                let delta = travel.sample(at: time)
+                #expect(delta * pixels >= 0)
+                distance += delta
+            }
+        }
+        distance += travel.sample(at: 0.5)
+        #expect(distance == pixels * 80)
+        #expect(travel.isEmpty)
+        #expect(travel.sample(at: 1) == 0)
+    }
+}
+
+@Test func smoothTravelRampsAndCancelsOnReversal() {
+    var travel = TBSmoothTravel()
+    travel.add(24, at: 0)
+    let start = travel.sample(at: 0.012)
+    let middle = travel.sample(at: 0.024)
+    #expect(start > 0 && start < middle)
+    travel.add(-24, at: 0.025)
+    #expect(travel.sample(at: 0.073) == -12)
+    #expect(travel.sample(at: 0.122) == -12)
+    #expect(travel.isEmpty)
+}
+
+@Test @MainActor func smoothRingKeepsZoomShortcutsNative() {
+    let input = TBInput(status: TBStatus())
+    var profile = TBProfile()
+    profile.ring.mode = .smooth
+    profile.ring.units = 2
+    input.update(profile, app: "example.browser")
+    #expect(input.turn(.ring, 1, flags: []))
+    #expect(!input.turn(.ring, 1, flags: .maskCommand))
+    #expect(!input.turn(.ring, 1, flags: .maskControl))
+    #expect(input.turn(.ring, 1, flags: []))
+}

@@ -495,6 +495,13 @@ final class TBInput: @unchecked Sendable {
         if wheel == .ring, owner == nil, profile.timedRing == true, rule.mode == .native, !rule.reversed {
             return false
         }
+        // Keep system zoom and application shortcuts on the original wheel event.
+        if wheel == .ring, owner == nil, rule.mode == .smooth, !rule.reversed,
+           !flags.intersection([.maskControl, .maskCommand]).isEmpty {
+            smoothing[wheel]?.stop()
+            counters[wheel] = nil
+            return false
+        }
         let step = rule.reversed ? -direction : direction
         guard counters[wheel, default: TBAccumulator()].feed(step, units: rule.units) else { return true }
         switch rule.mode {
