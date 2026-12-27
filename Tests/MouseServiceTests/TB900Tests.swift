@@ -718,3 +718,39 @@ private func exampleProfiles() -> TBSettings {
     #expect(!input.turn(.ring, 1, flags: .maskControl))
     #expect(input.turn(.ring, 1, flags: []))
 }
+
+@Test @MainActor func nativeNavigationMarksExactlyOneStepPerGroup() throws {
+    let input = TBInput(status: TBStatus())
+    var profile = TBProfile()
+    profile.timedRing = true
+    for stride in 1...16 {
+        profile.ring.units = stride
+        input.update(profile, app: "example.viewer")
+        var time: UInt64 = 1_000_000_000
+        func report(_ sign: Int32) throws -> Bool {
+            let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                             wheel1: sign, wheel2: 0, wheel3: 0))
+            event.timestamp = time
+            #expect(!input.handleMouse(.scrollWheel, event))
+            #expect(NativeWheel.reportsPerStep(event) == stride)
+            let tag = event.getIntegerValueField(.eventSourceUserData)
+            return tag == NativeWheel.legacyMarker || tag & 0x100 == 0
+        }
+        for sign: Int32 in [1, -1, 1] {
+            for i in 1...stride * 3 {
+                time += 1_000_000
+                #expect(try report(sign) == (i % stride == 0))
+                #expect(try report(sign) == false)
+            }
+            for _ in 1..<stride {
+                time += 1_000_000
+                #expect(try report(sign) == false)
+            }
+        }
+        time += 1_000_000_000
+        #expect(try report(1) == (stride == 1))
+        input.update(profile, app: "example.other")
+        time += 1_000_000
+        #expect(try report(1) == (stride == 1))
+    }
+}

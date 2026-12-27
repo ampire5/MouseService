@@ -236,7 +236,16 @@ struct TBSettings: Codable, Equatable, Sendable {
 
 struct TBAccumulator {
     private var pending = 0
-    mutating func feed(_ direction: Int, units: Int) -> Bool {
+    private var last: TimeInterval?
+
+    mutating func feed(_ direction: Int, units: Int, at time: TimeInterval? = nil) -> Bool {
+        if let time, time > 0 {
+            if let last {
+                guard time > last else { return false }
+                if time - last >= 1 { pending = 0 }
+            }
+            last = time
+        }
         if pending * direction < 0 { pending = 0 }
         pending += direction
         guard abs(pending) >= units else { return false }

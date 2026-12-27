@@ -10,6 +10,11 @@ public enum NativeWheel {
         prefix | Int64(min(16, max(1, reportsPerStep)))
     }
 
+    /// Bit 8 is outside the step size. Older clients still see the raw report and its stride.
+    public static func navigationMarker(reportsPerStep: Int, complete: Bool) -> Int64 {
+        marker(reportsPerStep: reportsPerStep) | (complete ? 0 : 0x100)
+    }
+
     public static func isTimed(_ event: CGEvent?) -> Bool {
         guard let value = event?.getIntegerValueField(.eventSourceUserData) else { return false }
         return value == legacyTag || (value & mask == prefix && (1...16).contains(value & 0xFF))

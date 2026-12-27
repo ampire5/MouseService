@@ -407,7 +407,10 @@ final class TBInput: @unchecked Sendable {
                profile.ring.mode == .native, event.getIntegerValueField(.eventSourceUserData) == 0 {
                 // Preserve v1 for existing single-report profiles; configurable steps use the generic marker.
                 let legacy = profile.ring.units == 1 && profile.accelerateTimedWheel == nil
-                let marker = legacy ? NativeWheel.legacyMarker : NativeWheel.marker(reportsPerStep: profile.ring.units)
+                let complete = counters[.ring, default: TBAccumulator()].feed(
+                    vertical > 0 ? 1 : -1, units: profile.ring.units, at: Double(event.timestamp) / 1e9)
+                let marker = legacy && complete ? NativeWheel.legacyMarker :
+                    NativeWheel.navigationMarker(reportsPerStep: profile.ring.units, complete: complete)
                 event.setIntegerValueField(.eventSourceUserData, value: marker)
             }
             return consumed
@@ -491,7 +494,7 @@ final class TBInput: @unchecked Sendable {
             chordOwner[wheel] = owner
         }
         label(wheel.rawValue + (direction > 0 ? " +" : " −"))
-        // A step threshold belongs to the cooperating navigation surface. Native scrolling always receives every report.
+        // Mark complete steps in handleMouse. Native scrolling and zoom still need every report.
         if wheel == .ring, owner == nil, profile.timedRing == true, rule.mode == .native, !rule.reversed {
             return false
         }
@@ -503,7 +506,8 @@ final class TBInput: @unchecked Sendable {
             return false
         }
         let step = rule.reversed ? -direction : direction
-        guard counters[wheel, default: TBAccumulator()].feed(step, units: rule.units) else { return true }
+        let time = wheel == .right && owner == nil ? ProcessInfo.processInfo.systemUptime : nil
+        guard counters[wheel, default: TBAccumulator()].feed(step, units: rule.units, at: time) else { return true }
         switch rule.mode {
         case .off: break
         case .precision: TBOutput.scroll(step, horizontal: wheel == .left, pixels: false, flags: flags)
