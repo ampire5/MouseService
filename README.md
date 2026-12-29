@@ -3,6 +3,14 @@
 One owner of the mouse for the Mac. Apps connect to it instead of each driving the mouse themselves. The Logitech MX
 Master 4 is handled over HID++ through [LogiHIDPP](https://github.com/ampire5/LogiHIDPP).
 
+## Set up a trackball
+
+Connect a Kensington Expert Mouse Pro TB900 EQ via its 2.4 GHz receiver. In **Settings → Kensington TB900**, enable controls, adjust ball travel and set the number of pulses per ring step. Save a preset before tuning a different app. [Device setup](#kensington-expert-mouse-pro-tb900-eq)
+
+![A TB900 profile translates ring pulses into discrete viewer steps](docs/images/guide.svg)
+
+[Roadmap](ROADMAP.md)
+
 ## What it does
 
 - **The Logitech mouse for apps.** A menu-bar launchd agent owns the mouse. Apps are clients over a versioned XPC

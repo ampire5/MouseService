@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="244" viewBox="0 0 960 244" role="img">
+<title>A TB900 profile translates ring pulses into discrete viewer steps</title>
+<rect width="960" height="244" rx="20" fill="#101827"/>
+<g transform="translate(160,0)">
+<path d="M145 85h30m-9 -9 9 9 -9 9" fill="none" stroke="#667a96" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+<rect x="-68" y="23" width="136" height="122" rx="39" fill="#304263"/>
+<circle cx="0" cy="84" r="51" fill="#7edacf"/>
+<circle cx="0" cy="84" r="43" fill="#121b2c"/>
+<circle cx="0" cy="84" r="35" fill="#a24c62"/>
+<circle cx="0" cy="84" r="30" fill="#e97573"/>
+<rect x="-19" y="63" width="19" height="12" rx="6" fill="#ffb598"/>
+<text x="0" y="179" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#7edacf">TB900</text>
+<text x="0" y="210" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#d5e0f1">Ball, ring and rollers</text>
+</g>
+<g transform="translate(480,0)">
+<path d="M145 85h30m-9 -9 9 9 -9 9" fill="none" stroke="#667a96" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+<rect x="-76" y="49" width="152" height="6" rx="3" fill="#465a79"/>
+<rect x="-76" y="49" width="41" height="6" rx="3" fill="#92baff"/>
+<rect x="-45" y="42" width="20" height="20" rx="10" fill="#edf7ff"/>
+<rect x="-76" y="81" width="152" height="6" rx="3" fill="#465a79"/>
+<rect x="-76" y="81" width="118" height="6" rx="3" fill="#92baff"/>
+<rect x="32" y="74" width="20" height="20" rx="10" fill="#edf7ff"/>
+<rect x="-76" y="113" width="152" height="6" rx="3" fill="#465a79"/>
+<rect x="-76" y="113" width="82" height="6" rx="3" fill="#92baff"/>
+<rect x="-4" y="106" width="20" height="20" rx="10" fill="#edf7ff"/>
+<text x="0" y="179" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#92baff">App profile</text>
+<text x="0" y="210" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#d5e0f1">Sensitivity and step size</text>
+</g>
+<g transform="translate(800,0)">
+<rect x="-117" y="52" width="44" height="64" rx="4" fill="#4e568d"/>
+<circle cx="-87.1" cy="71.8" r="5.7" fill="#ffe5ab"/>
+<path d="M-117 113 l15.8 -35.2 10.6 21.1 7.9 -11.5 L-73 113Z" fill="#14263d"/>
+<rect x="-70" y="52" width="44" height="64" rx="4" fill="#4e568d"/>
+<circle cx="-40.1" cy="71.8" r="5.7" fill="#ffe5ab"/>
+<path d="M-70 113 l15.8 -35.2 10.6 21.1 7.9 -11.5 L-26 113Z" fill="#14263d"/>
+<rect x="-23" y="52" width="44" height="64" rx="4" fill="#327483"/>
+<circle cx="6.9" cy="71.8" r="5.7" fill="#ffe5ab"/>
+<path d="M-23 113 l15.8 -35.2 10.6 21.1 7.9 -11.5 L21 113Z" fill="#14263d"/>
+<rect x="24" y="52" width="44" height="64" rx="4" fill="#327483"/>
+<circle cx="53.9" cy="71.8" r="5.7" fill="#ffe5ab"/>
+<path d="M24 113 l15.8 -35.2 10.6 21.1 7.9 -11.5 L68 113Z" fill="#14263d"/>
+<rect x="71" y="52" width="44" height="64" rx="4" fill="#99605c"/>
+<circle cx="100.9" cy="71.8" r="5.7" fill="#ffe5ab"/>
+<path d="M71 113 l15.8 -35.2 10.6 21.1 7.9 -11.5 L115 113Z" fill="#14263d"/>
+<path d="M0 39v89" fill="none" stroke="#ffbb85" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+<rect x="-6" y="35" width="12" height="10" rx="3" fill="#ffbb85"/>
+<text x="0" y="179" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="22" font-weight="600" fill="#ffbb85">Viewer</text>
+<text x="0" y="210" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#d5e0f1">One step per picture</text>
+</g>
+</svg>
